@@ -1,0 +1,14 @@
+checkpoints/
+outputs/tb/
+outputs/videos/*.mp4
+outputs/videos/*.avi
+outputs/runs/
+*.pt
+*.pth
+*.npz
+*.npy
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.superpowers/
