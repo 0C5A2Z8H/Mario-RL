@@ -104,3 +104,39 @@ def test_clock_death_keeps_death_penalty():
     _, reward, term, _, info = env.step(0)
     assert term and info["died"] and reward == -1.5
     assert info["episode_metrics"]["death_cause"] == "timeout"
+
+
+def test_sticky_rate_is_sampled_once_per_four_frame_decision(monkeypatch):
+    from src.envs import factory
+
+    class ActionLog(FrameSequence):
+        def step(self, action):
+            self.actions.append(action)
+            return self.frame, 0.0, False, False, self.info.copy()
+
+    nes = ActionLog([])
+    nes.actions = []
+    monkeypatch.setattr(factory, "GymCompatWrapper", lambda stage, record_rgb: nes)
+    env = make_env(max_noop=0, max_stuck_steps=3000, sticky_prob=0.15)
+    env.reset(seed=77)
+    previous = 0
+    repeats = 0
+    for _ in range(2000):
+        # Request a different action from the previously *executed* action.
+        requested = 1 if previous == 0 else 0
+        env.step(requested)
+        batch = nes.actions[-4:]
+        assert len(set(batch)) == 1
+        executed = int(batch[0] == 0x80)
+        repeats += executed == previous
+        previous = executed
+    assert 0.12 < repeats / 2000 < 0.18
+
+
+def test_raw_mode_matches_objective_metric_and_progress_is_bounded():
+    nes = FrameSequence([{"x_pos": 14}, {"flag_get": True, "stage_max_x": 12}])
+    env = MarioRewardWrapper(SkipFrameWrapper(SingleLifeWrapper(nes), 4), "raw")
+    env.reset()
+    _, reward, _, _, info = env.step(0)
+    assert info["raw_reward"] == info["episode_metrics"]["raw_return"] == reward == 6
+    assert info["episode_metrics"]["stage_progress_pct"] == 100.0

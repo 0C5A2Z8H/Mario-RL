@@ -47,7 +47,7 @@ class PolicyTrainer:
                 )
                 normalized = self.normalizer.update(raw, np.logical_or(terms, truncs))
                 rewards = rewards + self.c["intrinsic_coef"] * normalized
-                intrinsic.append(float(raw.mean()))
+                intrinsic.append((float(raw.mean()), float(raw.max())))
                 self.episode_returns += rewards
                 for i in np.flatnonzero(terms | truncs):
                     metrics = infos[i]["final_info"]["episode_metrics"]
@@ -105,7 +105,10 @@ class PolicyTrainer:
                 **kwargs,
             )
         if intrinsic:
-            metrics["icm/intrinsic_reward_mean"] = float(np.mean(intrinsic))
+            metrics["icm/intrinsic_reward_mean"] = float(
+                np.mean([mean for mean, _ in intrinsic])
+            )
+            metrics["icm/intrinsic_reward_max"] = max(peak for _, peak in intrinsic)
         return obs, step, dict(metrics, lr=lr)
 
     def state(self):

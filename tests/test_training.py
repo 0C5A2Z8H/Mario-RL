@@ -110,3 +110,23 @@ def test_pure_episode_logs_optimized_and_extrinsic_returns_across_resume():
     assert total > 0
     assert rows[0]["shaped_return"] == pytest.approx(total)
     assert rows[0]["extrinsic_return"] == 0
+
+
+def test_best_checkpoint_prefers_flags_then_progress(tmp_path, monkeypatch):
+    from src.training import utils
+
+    scores = iter([(0.0, 95.0), (0.5, 60.0), (0.5, 65.0), (0.0, 99.0)])
+    monkeypatch.setattr(utils, "evaluate_score", lambda *args: next(scores))
+    cfg = load_config("a2c_1_1") | {
+        "num_envs": 1,
+        "total_steps": 8,
+        "rollout_steps": 2,
+        "eval_interval": 2,
+        "device": "cpu",
+        "backend": "dummy",
+    }
+    train(cfg, tmp_path, stop_at=4)
+    train(cfg, tmp_path, resume=True)
+    path = tmp_path / "checkpoints" / "main_a2c_42"
+    assert torch.load(path / "best_eval.pt", weights_only=False)["global_step"] == 6
+    assert torch.load(path / "latest.pt", weights_only=False)["best"] == (0.5, 65.0)

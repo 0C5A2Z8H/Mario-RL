@@ -39,3 +39,7 @@ The 32-worker probe writes its timing method, device measurements and stage chec
 Checkpoints use `checkpoints/<run_id>_<seed>/`. Resume the original configuration with the trainer's `--resume` switch. The latest checkpoint includes optimizer state, target networks, replay or curiosity statistics, RNGs and the vector environments' current episodes. JSONL logs live under `outputs/runs/` and TensorBoard under `outputs/tb/`. Given trained weights, `python -m src.eval.evaluate --help` describes offline evaluation and `python -m src.demo.web_demo --port 7860` opens the local replay interface.
 
 MIT applies to repository code. Super Mario Bros and its game assets belong to their respective owners.
+
+## 批量评测 / Batch evaluation
+
+`bash scripts/run_phase5_eval.sh [实验根目录]` 会评测每次训练保存的全部权重，为每个 checkpoint 写入独立的 JSONL，再生成图、视频与报告。默认使用 CUDA 推理，每档评测 20 回合、最多 10 个 NES 子进程。可通过 `DEVICE`、`EVAL_EPISODES`、`EVAL_NUM_ENVS` 调整。报告使用各个种子的 `final.pt` 进行汇总，展示用权重优先选 seed 42。在线评测可在训练配置中设置 `eval_num_envs`。

@@ -3,6 +3,7 @@ run_id: diag_vanilla_dqn
 algo: dqn
 num_envs: 8
 buffer_size: 200000
+checkpoint_interval: 500000
 learning_starts: 20000
 env_steps_per_update: 8
 batch_size: 128

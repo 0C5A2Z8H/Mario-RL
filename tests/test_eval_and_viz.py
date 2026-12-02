@@ -43,3 +43,31 @@ def test_action_gradcam(backbone):
     assert all(p.grad is None for p in model.parameters())
     assert model.training
     assert torch.is_grad_enabled()
+
+
+def test_representative_seed_and_final_eval_selection(tmp_path):
+    import pandas as pd
+
+    from src.eval.artifacts import checkpoint, final_evals
+
+    root = tmp_path / "checkpoints"
+    for seed in [123, 9, 2026, 42]:
+        folder = root / f"main_ddqn_{seed}"
+        folder.mkdir(parents=True)
+        (folder / "final.pt").touch()
+    assert checkpoint(tmp_path, "main_ddqn").parent.name == "main_ddqn_42"
+    (root / "main_ddqn_42/final.pt").unlink()
+    assert checkpoint(tmp_path, "main_ddqn").parent.name == "main_ddqn_9"
+    common = {
+        "kind": "eval",
+        "offline": True,
+        "run_id": "main_ddqn",
+        "seed": 9,
+        "stage": "1-1",
+        "protocol": "noop",
+        "step": 10,
+    }
+    rows = pd.DataFrame(
+        [dict(common, checkpoint_name=name) for name in ["final.pt", "latest.pt"]]
+    )
+    assert final_evals(rows).checkpoint_name.tolist() == ["final.pt"]

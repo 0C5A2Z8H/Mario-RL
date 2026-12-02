@@ -47,7 +47,7 @@ def run(root, steps=4096, device="auto"):
             target_update_freq=128,
             exploration_steps=steps,
             max_stuck_steps=24,
-            eval_episodes=1,
+            eval_episodes=2 if c["run_id"] == "main_ddqn" else 1,
             eval_max_steps=24,
             eval_interval=steps // 2,
             log_interval=64,
@@ -73,10 +73,18 @@ def run(root, steps=4096, device="auto"):
         ):
             assert (directory / f"{stem}.pt").stat().st_size > 0
         events = root / "outputs" / "runs" / directory.name / "events.jsonl"
+        next_device = (
+            ("cuda" if torch.cuda.is_available() else "cpu")
+            if device == "auto"
+            else device
+        )
         with events.open("a") as out:
             num_rows = 0
             for row in evaluate_checkpoint(
-                directory / "final.pt", episodes=1, max_steps=32
+                directory / "final.pt",
+                episodes=c["eval_episodes"],
+                max_steps=32,
+                device=next_device,
             ):
                 out.write(
                     json.dumps(
@@ -100,6 +108,11 @@ def run(root, steps=4096, device="auto"):
         )
         if c.get("icm"):
             assert any("icm/forward_loss" in row for row in rows)
+            assert all(
+                row["icm/intrinsic_reward_max"] >= row["icm/intrinsic_reward_mean"]
+                for row in rows
+                if "icm/intrinsic_reward_mean" in row
+            )
         summaries.append(
             {
                 "run_id": c["run_id"],

@@ -113,7 +113,7 @@ def test_shared_frames_survive_checkpoint_and_eviction(tmp_path):
             replay.add(item)
         stack = following
     # Current stack spans 4 frames, endpoint starts three frames later.
-    assert len(replay.frames) == len(replay) + 6
+    assert replay.frame_count == len(replay) + 6
     checkpoint = tmp_path / "latest.pt"
     torch.save({"replay": replay.state_dict(), "window": acc.state_dict()}, checkpoint)
     saved = torch.load(checkpoint, weights_only=False)
@@ -128,7 +128,7 @@ def test_shared_frames_survive_checkpoint_and_eviction(tmp_path):
     ):
         replay.add(original)
         restored.add(clone)
-    assert replay.frames.keys() == restored.frames.keys()
+    assert replay.frame_count == restored.frame_count
     batch = replay.sample(32, beta=0.7)
     clone_batch = restored.sample(32, beta=0.7)
     for key in batch:
@@ -138,10 +138,112 @@ def test_shared_frames_survive_checkpoint_and_eviction(tmp_path):
 def test_rejected_transition_does_not_leak_interned_frames():
     replay = ReplayBuffer(4)
     replay.add(Transition(image(1), 0, 0.0, image(2), 1.0))
-    keys = set(replay.frames)
+    before = replay.frame_count
     with pytest.raises(ValueError):
         replay.add(Transition(image(3), 0, 0.0, image(4).astype(np.float32), 1.0))
-    assert set(replay.frames) == keys
+    assert replay.frame_count == before
     with pytest.raises(ValueError):
         replay.add(Transition(image(5)[:2], 0, 0.0, image(6)[:2], 1.0))
     assert len(replay) == 1
+
+
+def test_prefix_rounding_skips_padding_in_partially_filled_tree():
+    tree = SumTree(8)
+    for index, mass in enumerate(
+        [
+            60842.34992819713,
+            6.230777567174716e-12,
+            111088748.4648333,
+            2598641.5303292186,
+            303652528.15007126,
+        ]
+    ):
+        tree.update(index, mass)
+    # Rounding in the subtraction can turn this into the right subtree's exact total.
+    for mass in (
+        np.nextafter(tree.total, 0),
+        tree.total,
+        np.nextafter(tree.total, np.inf),
+    ):
+        assert tree.find(mass) == 4
+    half = SumTree(8)
+    for index in range(4):
+        half.update(index, 1.0)
+    assert half.find(half.total) == 3
+
+
+def test_replay_checkpoint_stores_only_used_dense_tensor_prefixes(tmp_path):
+    replay = ReplayBuffer(200_000, seed=32)
+    replay.add(Transition(image(2), 3, 1.0, image(3), 0.99))
+    state = replay.state_dict()
+    assert state["frames"].dtype == torch.uint8
+    assert state["frames"].shape == (2, 84, 84)
+    path = tmp_path / "replay.pt"
+    torch.save(state, path)
+    assert path.stat().st_size < 64 * 1024
+    restored = ReplayBuffer(3)
+    restored.load_state_dict(torch.load(path, mmap=True))
+    actual = restored.sample(8)
+    for key, value in replay.sample(8).items():
+        np.testing.assert_array_equal(value, actual[key])
+
+
+def test_legacy_per_checkpoint_preserves_slots_priorities_and_rng():
+    old_rng = np.random.default_rng(99)
+    old = {
+        "capacity": 2,
+        "cursor": 1,
+        "frame_shape": (84, 84),
+        "rng": old_rng.bit_generator.state,
+        "rows": [
+            (
+                tuple(x.tobytes() for x in image(i)),
+                tuple(x.tobytes() for x in image(i + 1)),
+                i,
+                float(i),
+                0.99,
+            )
+            for i in (3, 2)
+        ],
+        "alpha": 1.0,
+        "epsilon": 0.01,
+        "max_priority": 5.0,
+        "sums": np.array([0.0, 7.0, 2.0, 5.0]),
+        "minima": np.array([np.inf, 2.0, 2.0, 5.0]),
+    }
+    replay = PrioritizedReplayBuffer(1)
+    replay.load_state_dict(old)
+    expected = (np.arange(20) + old_rng.random(20)) * 7 / 20 >= 2
+    batch = replay.sample(20, beta=1.0)
+    np.testing.assert_array_equal(batch["indices"], expected)
+    np.testing.assert_allclose(batch["weights"], np.where(expected, 0.4, 1.0))
+    np.testing.assert_array_equal(
+        batch["next_obs"][:, 0, 0, 0], np.where(expected, 3, 4)
+    )
+    replay.add(Transition(image(5), 5, 5.0, image(6), 1.0))
+    assert set(replay.sample(40)["actions"]) == {3, 5}
+
+
+def test_frame_pool_growth_collisions_and_resume_ownership(monkeypatch):
+    import src.buffers.replay_buffer as module
+
+    monkeypatch.setattr(module, "crc32", lambda frame: 7)
+    replay = ReplayBuffer(6, seed=17)
+
+    def item(i):
+        a = np.arange(i * 8, i * 8 + 8, dtype=np.uint8).reshape(8, 1, 1)
+        return Transition(a[:4], i, 0.0, a[4:], 1.0)
+
+    for i in range(6):
+        replay.add(item(i))
+    assert replay.frame_count == 48
+    checkpoint = replay.state_dict()
+    restored = ReplayBuffer(1)
+    restored.load_state_dict(checkpoint)
+    restored.add(item(8))
+    x = replay.sample(60)
+    np.testing.assert_array_equal(x["next_obs"][:, 3, 0, 0], x["actions"] * 8 + 7)
+    assert set(x["actions"]) == set(range(6))
+    x = restored.sample(60)
+    np.testing.assert_array_equal(x["next_obs"][:, 3, 0, 0], x["actions"] * 8 + 7)
+    assert set(x["actions"]) == {1, 2, 3, 4, 5, 8}

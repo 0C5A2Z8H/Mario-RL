@@ -39,6 +39,11 @@ def _dispatch(env, command, value):
         return env.reset(seed=value)
     if command == "step":
         return _transition(env, value)
+    if command == "reset_with_options":
+        seed, options = value
+        return env.reset(seed=seed, options=options)
+    if command == "step_once":
+        return env.step(value)
     if command == "snapshot":
         return env.state_dict()
     if command == "restore":
@@ -129,6 +134,25 @@ class _VecEnv:
         self.step_async(actions)
         return self.step_wait()
 
+    def _selected(self, command, items):
+        """Operate only on named slots, in request order, without auto-reset."""
+        if self.waiting:
+            raise RuntimeError("step_wait() required before another vector request")
+        slots = list(items)
+        if any(i < 0 or i >= self.num_envs for i in slots):
+            raise IndexError("slot outside vector environment")
+        self._send(command, items.values(), slots)
+        return dict(zip(slots, self._receive(slots), strict=True))
+
+    def reset_selected(self, seeds, options=None):
+        return self._selected(
+            "reset_with_options",
+            {slot: (seed, options) for slot, seed in seeds.items()},
+        )
+
+    def step_selected(self, actions):
+        return self._selected("step_once", actions)
+
     def state_dict(self):
         self._request("snapshot", [None] * self.num_envs)
         return self._receive()
@@ -150,13 +174,14 @@ class DummyVecEnv(_VecEnv):
         super().__init__(len(makers), seed)
         self.envs = [make() for make in makers]
 
-    def _send(self, command, values):
+    def _send(self, command, values, slots=None):
+        slots = range(self.num_envs) if slots is None else slots
         self.pending = [
-            _dispatch(env, command, val)
-            for env, val in zip(self.envs, values, strict=True)
+            _dispatch(self.envs[i], command, val)
+            for i, val in zip(slots, values, strict=True)
         ]
 
-    def _receive(self):
+    def _receive(self, slots=None):
         return self.pending
 
     def close(self):
@@ -184,13 +209,15 @@ class SubprocVecEnv(_VecEnv):
             self.close()
             raise
 
-    def _send(self, command, values):
-        for parent, val in zip(self.parents, values, strict=True):
-            parent.send((command, val))
+    def _send(self, command, values, slots=None):
+        slots = range(self.num_envs) if slots is None else slots
+        for i, val in zip(slots, values, strict=True):
+            self.parents[i].send((command, val))
 
-    def _receive(self):
+    def _receive(self, slots=None):
+        parents = self.parents if slots is None else [self.parents[i] for i in slots]
         replies = {}
-        pending = set(self.parents)
+        pending = set(parents)
         while pending:
             for conn in wait(pending):
                 try:
@@ -201,7 +228,7 @@ class SubprocVecEnv(_VecEnv):
                     raise RuntimeError(f"NES worker failed:\n{value}")
                 replies[conn] = value
                 pending.remove(conn)
-        return [replies[conn] for conn in self.parents]
+        return [replies[conn] for conn in parents]
 
     def close(self):
         for conn in self.parents:

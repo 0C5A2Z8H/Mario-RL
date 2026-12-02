@@ -87,10 +87,10 @@
 | :---: | :--- | :--- |
 | 1 | `GymCompatWrapper` + `MarioJoypadWrapper` | 统一 5 元组 API、加载 `SuperMarioBros-<stage>-v0`、`SIMPLE_MOVEMENT` 7 动作映射；抑制底层 `nes-py` 冗余 `RuntimeWarning` |
 | 2 | `RandomNoopResetWrapper(max_noop)` | 每次 `reset()` 后执行 `Uniform(0, max_noop)` 步 `NOOP`（默认 `30`；Fixed-Start 消融与 Deterministic 评测设为 `0`），打破 NES 确定性背板 |
-| 3 | `StickyActionWrapper(sticky_prob)` | 以概率 $p$ 重复上一步动作（训练默认 `0.0`，`Eval-Sticky` 压力测试设为 `0.15`），检验策略抗干扰与真视觉闭环控制能力 |
-| 4 | `SingleLifeWrapper` | 马里奥默认 3 条命且掉命会复活导致 `x_pos` 瞬移；监测 `info["life"] < prev_life`（或 `flag_get` 之外的死亡态）立即置 `terminated=True`，记录 `info["died"] = True` |
-| 5 | `StuckTerminationWrapper(max_stuck_steps=250)` | 若连续 `250` 决策步（= 1000 帧 ≈ 16.7 秒）内 `max_x_pos` 未刷新，置 `truncated=True` 并标注 `info["stuck"] = True`（评测时放宽至 `500` 步保证公平） |
-| 6 | `SkipFrameWrapper(skip=4, max_pool_last_2=True)` | 重复同一动作 4 帧并累加原始/塑形奖励，对最后 2 帧取像素最大值缓解精灵闪烁；提前遇到 `terminated`/`truncated` 立即中断 |
+| 3 | `SingleLifeWrapper` | 马里奥默认 3 条命且掉命会复活导致 `x_pos` 瞬移；监测 `info["life"] < prev_life`（或 `flag_get` 之外的死亡态）立即置 `terminated=True`，记录 `info["died"] = True` |
+| 4 | `StuckTerminationWrapper(max_stuck_steps=250)` | 若连续 `250` 决策步（= 1000 帧 ≈ 16.7 秒）内 `max_x_pos` 未刷新，置 `truncated=True` 并标注 `info["stuck"] = True`（评测时放宽至 `500` 步保证公平） |
+| 5 | `SkipFrameWrapper(skip=4, max_pool_last_2=True)` | 重复同一动作 4 帧，将 §3.3 逐帧计算的 raw 奖励求和，对最后 2 帧取像素最大值缓解精灵闪烁；提前遇到 `terminated`/`truncated` 立即中断 |
+| 6 | `StickyActionWrapper(sticky_prob)` | 每个决策步独立地以概率 $p$ 重复上个决策实际执行的动作；由内层 SkipFrame 将选定动作连续执行 4 帧（提前终止时缩短）（训练默认 `0.0`，`Eval-Sticky` 压力测试设为 `0.15`），检验策略抗干扰与真视觉闭环控制能力 |
 | 7 | `MarioRewardWrapper(mode)` | **全部改用 Python `int` 从 `info` 字典重算奖励，彻底免疫 `uint8` 溢出**；同时在 `info` 中独立累计客观任务统计量 |
 | 8 | `GrayResizeWrapper(width=84, height=84)` | `cv2.cvtColor(RGB2GRAY)` + `cv2.resize(..., INTER_AREA)`，输出 `(84, 84)` `uint8` |
 | 9 | `FrameStackWrapper(num_stack=4)` | 沿通道维堆叠最近 4 帧，输出 `(4, 84, 84)` `uint8`（延迟到 GPU 前向再 `/ 255.0` 转 `float32`，节省 4× 内存与 PCIe 带宽） |
@@ -113,10 +113,10 @@
 ### 3.4 客观双口径 Episode 统计（强制写入 `info["episode_metrics"]`）
 每个 episode 结束时自动汇总以下客观字段（所有算法与消融均按此同一标尺对比）：
 - `flag_get` (`0` 或 `1`，通关标志；`-4` 城堡关触碰库巴桥末斧头同样触发 `flag_get=True`，Phase 0 需实测核验)
-- `max_x_pos`（本回合到达的最远水平像素）与 `stage_progress_pct`（`max_x_pos / stage_flag_x * 100%`）
+- `max_x_pos`（本回合到达的最远水平像素）与 `stage_progress_pct`（`clip(max_x_pos / stage_flag_x * 100%, 0, 100)`）
 - `terminal_x_pos`（终止时刻 `x_pos`，专供 `World 1-1` 障碍死亡热力图绘制）
 - `death_cause`（`"flag" | "died" | "stuck" | "timeout"`）
-- `raw_return`（未塑形原生环境总回报）与 `shaped_return`（训练实际优化回报）
+- `raw_return`（按 §3.3 的 raw 公式逐帧计算，累计每决策步的 `info["raw_reward"]`）与 `shaped_return`（训练实际优化回报）
 - `episode_steps`（决策步数）与 `game_score`（游戏内得分）
 
 ### 3.5 原生多进程并行采样器（`src/envs/vec_env.py`）
@@ -242,15 +242,18 @@ $$\delta_t = r_t + \gamma (1 - d_{t+1}) V(s_{t+1}) - V(s_t), \qquad \hat{A}_t = 
 ## 7. 报告级可视化、可解释性、视频资产与 Gradio 演示
 
 ### 7.1 自动出图清单（`scripts/plot_curves.py`，300 DPI PNG → `report/figures/`）
+
+高频训练指标先在每个种子内按训练步排序，默认对最近 10 次记录取移动平均（`--train-window` 可调整），再跨种子汇总。在线评测曲线保留各评测点的实测值。
+
 1. **`01_main_1_1_comparison.png`**：4 算法（`Double DQN / Rainbow-lite / A2C / PPO`）双横轴对照（左：Env Steps 样本效率；右：Wall-Clock Hours 算力效率），展示 `Flag Clear Rate`、`Max X Position`、`Unshaped Raw Return` 的 **3 种子均值 ± 标准差阴影带**。
-2. **`02_diag_dqn_overestimation.png`**：`Vanilla DQN` vs `Double DQN` vs `Rainbow-lite` 的 **Predicted Mean Q vs Empirical MC Return** 对比曲线与 TD Loss，直观验证 Q 值过估计及其抑制效果。
+2. **`02_diag_dqn_overestimation.png`**：`Vanilla DQN` vs `Double DQN` vs `Rainbow-lite` 的 同轴 **Predicted Mean Q vs Empirical MC Return**、逐评测记录的二者差值与 TD Loss，直观验证 Q 值过估计及其抑制效果。
 3. **`03_diag_onpolicy_stability.png`**：`A2C` vs `PPO` 的 2×2 内部诊断仪表盘（`Policy Entropy`、`Explained Variance`、`Approx KL`、`Clip Fraction`）。
 4. **`04_world_1_1_death_heatmap.png`**：`World 1-1` 关卡障碍死亡/终止位置分布图（标注关键地标：首个板栗仔 `x≈480`、连续水管 `x≈1100–1600`、深坑 `x≈2200`、阶梯 `x≈2800`、旗杆 `x≈3161`），横向对比早/中/晚期成长轨迹与 `Raw Reward vs Shaped Reward` 卡关瓶颈。
 5. **`05_ablation_antimemorization.png`**：`Fixed-Start` vs `Random-Noop` 训练模型在 `Deterministic / No-op / Sticky (p=0.15)` 三档评测下的通关率与推进度柱状对比，定量揭示确定性背板脆弱性。
 6. **`06_ablation_icm_curiosity.png`**：`PPO (Sparse)` vs `PPO+ICM (Sparse)` vs `PPO+ICM (Pure Curiosity, r_ext=0)` 的 `Max X Position` 演进曲线 + ICM 内在奖励均值与逆动力学动作预测准确率曲线。
 7. **`07_multistage_generalization_matrix.png`**：`IMPALA-ResNet` vs `NatureCNN` 在 **8 个已见关 + 4 个 Zero-Shot 未见关** 上的通关率与平均推进百分比分组热力图/柱状图。
 8. **`08_policy_value_timeline.png`**（`src/analysis/value_timeline.py`）：精选一条完整 `1-1` 通关轨迹，顶部拼接 6–8 张关键决策帧（起点、跃过板栗仔、跨高水管、跃深坑、登阶梯、摸旗杆），中部同步绘制 Critic 预测价值曲线 $V(s_t)$，底部绘制 7 动作概率堆积面积图与策略熵曲线！
-9. **`09_gradcam_saliency_showcase.png`**（`src/analysis/saliency.py`）：针对 `IMPALA-ResNet` 与 `NatureCNN`，在关键惊险时刻（踩怪/避怪、高水管起跳、深坑助跑、库巴火棒/摸旗）绘制 **原始帧 | Grad-CAM 热力图 | 叠加可视化** 三联拼图，直观证明 CNN 视觉注意力聚焦于前方障碍与马里奥本体。
+9. **`09_gradcam_saliency_showcase.png`**（`src/analysis/saliency.py`）：针对 `IMPALA-ResNet` 与 `NatureCNN`，从 `1-1`、`1-3` 和 `1-4` 各选最接近目标地标的实际决策帧并标记关卡与坐标，在关键惊险时刻（踩怪/避怪、高水管起跳、深坑助跑、库巴火棒/摸旗）绘制 **原始帧 | Grad-CAM 热力图 | 叠加可视化** 三联拼图，直观证明 CNN 视觉注意力聚焦于前方障碍与马里奥本体。
 
 ### 7.2 高清无头视频与 Git 轻量 GIF（`src/eval/video_recorder.py`）
 - **实时 HUD 仪表盘叠加**：支持在原始 `240×256` 帧右侧扩展信息面板，实时绘制当前算法名、关卡、`x_pos` 进度条、实时 $V(s_t)$（或 $\max Q$）折线、7 动作概率水平柱状图（Pure Curiosity 模式额外显示实时内在好奇心脉冲条！）。
@@ -298,7 +301,7 @@ hw4-rl-mario/
 │   ├── __init__.py
 │   ├── envs/
 │   │   ├── compat.py                   # gym 0.26 / nes-py 兼容层、自定义 7 动作、零 X11 原始帧、多关切换器
-│   │   ├── wrappers.py                 # Noop / Sticky / SingleLife / Stuck / SkipFrame / Reward / GrayResize / FrameStack
+│   │   ├── wrappers.py                 # Noop / SingleLife / Stuck / SkipFrame / Sticky / Reward / GrayResize / FrameStack
 │   │   ├── factory.py                  # 基于 YAML 构造单环境与多进程环境工厂函数
 │   │   └── vec_env.py                  # 原生 spawn 多进程 SubprocVecEnv + DummyVecEnv（严格区分 terminated/truncated）
 │   ├── models/

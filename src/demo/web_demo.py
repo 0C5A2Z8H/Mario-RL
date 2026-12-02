@@ -17,7 +17,9 @@ from src.eval.video_recorder import HUD, mp4_writer
 def build_demo(root=Path(".")):
     root = Path(root).resolve()
     weights = sorted(
-        str(p.relative_to(root)) for p in (root / "checkpoints").rglob("*.pt")
+        str(p.relative_to(root))
+        for p in (root / "checkpoints").rglob("*.pt")
+        if p.name != "latest.pt"
     )
 
     def replay(weight, stage, noop, sticky, with_hud, with_cam, seed):

@@ -42,6 +42,8 @@ def logs(root):
 
 def final_evals(data):
     selected = data.loc[(data.kind == "eval") & data["offline"].eq(True)]
+    if "checkpoint_name" in selected:
+        selected = selected[selected.checkpoint_name.fillna("final.pt") == "final.pt"]
     if selected.empty:
         raise ValueError("Offline evaluation rows are required")
     return selected.sort_values("step").drop_duplicates(
@@ -51,14 +53,17 @@ def final_evals(data):
 
 def checkpoint(root, run_id, filename="final.pt"):
     directory = Path(root) / "checkpoints"
-    paths = sorted(
-        p
-        for p in directory.rglob(filename)
-        if any(
-            part == run_id or part.startswith(run_id + "_")
-            for part in p.relative_to(directory).parts[:-1]
-        )
-    )
-    if not paths:
+    candidates = []
+    for path in directory.rglob(filename):
+        for part in path.relative_to(directory).parts[:-1]:
+            prefix, sep, suffix = part.rpartition("_")
+            if prefix == run_id and sep and suffix.isdecimal():
+                seed = int(suffix)
+                candidates.append((seed != 42, seed, path))
+                break
+            if part == run_id:
+                candidates.append((True, float("inf"), path))
+                break
+    if not candidates:
         raise FileNotFoundError(f"No {filename} for {run_id} under {directory}")
-    return paths[0]
+    return min(candidates)[2]

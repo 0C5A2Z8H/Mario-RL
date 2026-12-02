@@ -90,17 +90,16 @@ class SkipFrameWrapper(Wrapper):
 
     def step(self, action):
         """Pool true consecutive NES images and sum individually clipped frame rewards."""
-        native_reward = raw_reward = 0.0
+        raw_reward = 0.0
         max_x = self.x
         previous = None
         for i in range(self.skip):
-            obs, native, term, trunc, info = self.env.step(action)
+            obs, _, term, trunc, info = self.env.step(action)
             x, time = int(info["x_pos"]), int(info["time"])
             dx = x - self.x
             dx = dx if abs(dx) <= 40 else 0
             change = dx - max(0, self.time - time) - 15 * int(info.get("died", False))
             raw_reward += max(-15, min(15, change))
-            native_reward += float(native)
             self.x, self.time = x, time
             max_x = max(max_x, x)
             if term or trunc or i == self.skip - 1:
@@ -110,7 +109,7 @@ class SkipFrameWrapper(Wrapper):
             if self.pool:
                 # nes-py mutates the same screen buffer on the next call.
                 previous = obs.copy()
-        info.update(raw_reward=native_reward, frame_max_x=max_x)
+        info.update(raw_reward=raw_reward, frame_max_x=max_x)
         return obs, raw_reward, term, trunc, info
 
 
@@ -162,7 +161,9 @@ class MarioRewardWrapper(Wrapper):
                 "stage_id": info["stage_id"],
                 "flag_get": flag,
                 "max_x_pos": self.max_x,
-                "stage_progress_pct": 100.0 * self.max_x / info["stage_max_x"],
+                "stage_progress_pct": float(
+                    np.clip(100.0 * self.max_x / info["stage_max_x"], 0, 100)
+                ),
                 "terminal_x_pos": x,
                 "death_cause": cause,
                 "raw_return": self.raw_sum,

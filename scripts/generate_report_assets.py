@@ -13,6 +13,30 @@ if __package__ in (None, ""):
 SOURCE = Path(__file__).resolve().parents[1]
 FORMULAS = [
     (
+        "Frame-skip raw reward",
+        "envs/wrappers",
+        "SkipFrameWrapper.step",
+        "Σ clip(Δx − Δclock − 15 death, −15, 15)",
+    ),
+    (
+        "Extrinsic reward modes",
+        "envs/wrappers",
+        "MarioRewardWrapper.step",
+        "shaped = clip((Δx − 0.1 Δclock + 50 flag − 15 death + 0.02 Δscore)/10, −5, 10); pure = 0",
+    ),
+    (
+        "Shared Actor-Critic",
+        "models/actor_critic",
+        "ActorCriticNet.forward",
+        "logits = Wπ h + bπ; V = Wᵥ h + bᵥ",
+    ),
+    (
+        "Categorical policy",
+        "models/actor_critic",
+        "ActorCriticNet.get_action_and_value",
+        "π = softmax(logits); a ∼ π(·∣s)",
+    ),
+    (
         "Bellman / Double target",
         "agents/dqn",
         "td_targets",
@@ -28,7 +52,7 @@ FORMULAS = [
     (
         "SumTree priority search",
         "buffers/replay_buffer",
-        "SumTree.find",
+        "SumTree.find_many",
         "P(i) = pᵢ / Σ pⱼ",
     ),
     (

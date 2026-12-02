@@ -29,13 +29,19 @@ from src.eval.artifacts import (
 from src.eval.evaluate import PROTOCOLS, episode, load_policy
 
 
-def curves(axis, data, runs, key, ylabel, clock=False):
+def curves(axis, data, runs, key, ylabel, clock=False, window=1, label=None):
     """First average repeat records within a seed, then aggregate equally across seeds."""
+    if window < 1:
+        raise ValueError("train smoothing window must be positive")
     for name in runs:
         samples = data[data.run_id == name].dropna(subset=[key])
         if samples.empty:
             continue
         singles = samples.groupby(["step", "seed"])[[key, "wall_seconds"]].mean()
+        if window > 1:
+            singles[key] = singles.groupby(level="seed")[key].transform(
+                lambda points: points.rolling(window, min_periods=1).mean()
+            )
         grouped = singles.groupby(level="step")
         mean = grouped[key].mean()
         x = (
@@ -44,7 +50,7 @@ def curves(axis, data, runs, key, ylabel, clock=False):
             else mean.index.to_numpy()
         )
         (line,) = axis.plot(
-            x, mean, ".-", linewidth=1.15, markersize=3, label=LABELS[name]
+            x, mean, ".-", linewidth=1.15, markersize=3, label=label or LABELS[name]
         )
         sigma = grouped[key].std()
         if sigma.notna().any():
@@ -56,10 +62,80 @@ def curves(axis, data, runs, key, ylabel, clock=False):
                 alpha=0.16,
             )
     axis.set_xlabel("Wall-clock hours" if clock else "Env steps")
-    axis.set_ylabel(ylabel)
+    axis.set_ylabel(ylabel if window == 1 else f"{ylabel} ({window}-point mean)")
     if axis.lines:
         axis.legend(fontsize=7)
     axis.grid(alpha=0.18)
+
+
+def q_diagnostics(online, train, train_window):
+    """Compare Q and MC on the same No-op evaluation trajectories for each model."""
+    fig = plt.figure(figsize=(12, 6.5))
+    grid = fig.add_gridspec(2, 6)
+    for i, run in enumerate(DQN):
+        ax = fig.add_subplot(grid[0, 2 * i : 2 * i + 2])
+        curves(
+            ax,
+            online,
+            [run],
+            "predicted_mean_q",
+            "Discounted return",
+            label="Predicted max Q",
+        )
+        curves(
+            ax,
+            online,
+            [run],
+            "empirical_mc_return",
+            "Discounted return",
+            label="Empirical MC",
+        )
+        ax.set_title(LABELS[run])
+    ax = fig.add_subplot(grid[1, :3])
+    paired = online.assign(q_bias=online.predicted_mean_q - online.empirical_mc_return)
+    curves(ax, paired, DQN, "q_bias", "Predicted Q − empirical MC")
+    ax.axhline(0, color="grey", lw=0.8, linestyle="--")
+    curves(
+        fig.add_subplot(grid[1, 3:]),
+        train,
+        DQN,
+        "td_loss",
+        "TD loss",
+        window=train_window,
+    )
+    return fig
+
+
+def saliency_rows(root, max_steps):
+    """Select an observed decision nearest each landmark, including early failed runs."""
+    rows = []
+    # First Goomba, mid-course platforms and the final castle bridge approach.
+    for run in MULTI:
+        model, cfg, _ = load_policy(checkpoint(root, run))
+        for stage, landmark in (("1-1", 480), ("1-3", 1200), ("1-4", 2100)):
+            nearest = None
+
+            def remember(decision, landmark=landmark):
+                nonlocal nearest
+                if nearest is None or abs(decision.x_pos - landmark) < abs(
+                    nearest.x_pos - landmark
+                ):
+                    nearest = decision
+
+            episode(
+                model,
+                cfg,
+                stage,
+                seed=42,
+                max_noop=30,
+                sticky_prob=0,
+                max_steps=max_steps,
+                on_decision=remember,
+            )
+            rows.append(
+                (f"{LABELS[run]} · {stage} · x={nearest.x_pos}", model, nearest)
+            )
+    return rows
 
 
 def heatmap(axis, grid, labels, xlabels, title, maximum=None):
@@ -123,7 +199,7 @@ def terminal_distribution(axis, data):
     axis.figure.colorbar(im, ax=axis, label="Episode count")
 
 
-def generate(root=Path("."), max_steps=None):
+def generate(root=Path("."), max_steps=None, train_window=10):
     root = Path(root)
     directory = root / "report/figures"
     directory.mkdir(parents=True, exist_ok=True)
@@ -157,20 +233,20 @@ def generate(root=Path("."), max_steps=None):
             curves(ax, online, MAIN, key, label, clock=bool(clock))
     save(fig, "01_main_1_1_comparison.png")
 
-    fig, axes = plt.subplots(1, 3, figsize=(12, 3.5))
-    for ax, key, label in zip(
-        axes,
-        ["predicted_mean_q", "empirical_mc_return", "td_loss"],
-        ["Predicted max Q", "Empirical MC return", "TD loss"],
-    ):
-        curves(ax, train if key == "td_loss" else online, DQN, key, label)
-    save(fig, "02_diag_dqn_overestimation.png")
+    save(q_diagnostics(online, train, train_window), "02_diag_dqn_overestimation.png")
 
     fig, axes = plt.subplots(2, 2, figsize=(9, 6))
     for ax, key in zip(
         axes.flat, ["entropy", "explained_variance", "approx_kl", "clip_fraction"]
     ):
-        curves(ax, train, MAIN[2:], key, key.replace("_", " ").capitalize())
+        curves(
+            ax,
+            train,
+            MAIN[2:],
+            key,
+            key.replace("_", " ").capitalize(),
+            window=train_window,
+        )
     save(fig, "03_diag_onpolicy_stability.png")
 
     fig, ax = plt.subplots(figsize=(10, 4))
@@ -198,6 +274,7 @@ def generate(root=Path("."), max_steps=None):
             CURIOSITY,
             key,
             key.rsplit("/", 1)[-1],
+            window=1 if key == "max_x_pos" else train_window,
         )
     save(fig, "06_ablation_icm_curiosity.png")
 
@@ -248,29 +325,17 @@ def generate(root=Path("."), max_steps=None):
         f"PPO · World 1-1 · {metrics['death_cause']}",
     )
 
-    rows = []
-    for run in MULTI:
-        model, cfg, _ = load_policy(checkpoint(root, run))
-        trace = Timeline()
-        episode(
-            model,
-            cfg,
-            "1-1",
-            seed=42,
-            max_noop=30,
-            sticky_prob=0,
-            max_steps=max_steps,
-            on_decision=trace.add,
-        )
-        decisions = {d.step: d for d in trace.nearest[1:]}
-        for d in list(decisions.values())[:3]:
-            rows.append((f"{LABELS[run]} x={d.x_pos}", model, d))
-    showcase(rows, directory / "09_gradcam_saliency_showcase.png")
+    showcase(
+        saliency_rows(root, max_steps), directory / "09_gradcam_saliency_showcase.png"
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--max-steps", type=int)
+    parser.add_argument(
+        "--train-window", type=int, default=10, help="trailing logged updates per seed"
+    )
     args = parser.parse_args()
-    generate(args.root, args.max_steps)
+    generate(args.root, args.max_steps, args.train_window)

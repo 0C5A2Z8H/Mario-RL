@@ -2,13 +2,15 @@
 
 import argparse
 import json
-from dataclasses import dataclass
+from contextlib import nullcontext
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from src.envs.factory import ALL_STAGES, make_env
+from src.envs.vec_env import DummyVecEnv, SubprocVecEnv
 from src.models.actor_critic import ActorCriticNet
 from src.models.icm import ICMModule
 from src.models.q_network import DuelingQNetwork, QNetwork
@@ -26,14 +28,16 @@ def load_policy(path, device="cpu"):
 
 def _policy_from_state(state, device):
     config = state["config"]
-    cls = {"dqn": QNetwork, "ddqn": QNetwork, "rainbow": DuelingQNetwork}.get(
-        config["algo"], ActorCriticNet
-    )
-    model = cls(backbone=config["backbone"])
+    num_actions = config.get("num_actions", 7)
+    cls = ActorCriticNet
+    if config["algo"] in Q_ALGOS:
+        dueling = config.get("dueling", config["algo"] == "rainbow")
+        cls = DuelingQNetwork if dueling else QNetwork
+    model = cls(backbone=config["backbone"], num_actions=num_actions)
     model.load_state_dict(state["model"])
     icm = None
     if state.get("icm") is not None:
-        icm = ICMModule()
+        icm = ICMModule(num_actions=num_actions)
         icm.load_state_dict(state["icm"])
         icm.to(device).eval()
     return model.to(device).eval(), config, icm
@@ -62,6 +66,42 @@ class Decision:
     intrinsic: float | None
 
 
+@dataclass
+class EpisodeTrace:
+    farthest: int
+    raw_return: float = 0.0
+    rewards: list = field(default_factory=list)
+    values: list = field(default_factory=list)
+
+    def record(self, reward, value, terminated, truncated, info, max_steps):
+        self.rewards.append(float(reward))
+        self.values.append(float(value))
+        self.raw_return += float(info["raw_reward"])
+        self.farthest = max(self.farthest, int(info.get("frame_max_x", info["x_pos"])))
+        if terminated or truncated:
+            metrics = dict(info["episode_metrics"])
+        elif max_steps is not None and len(self.values) >= max_steps:
+            metrics = {
+                "stage_id": info["stage_id"],
+                "flag_get": int(info["flag_get"]),
+                "max_x_pos": self.farthest,
+                "terminal_x_pos": int(info["x_pos"]),
+                "death_cause": "step_limit",
+                "stage_progress_pct": 100 * self.farthest / info["stage_max_x"],
+                "raw_return": self.raw_return,
+                "shaped_return": sum(self.rewards),
+                "episode_steps": len(self.values),
+                "game_score": int(info["score"]),
+                "cleared_steps": None,
+            }
+        else:
+            return None
+        metrics["stage_progress_pct"] = float(
+            np.clip(metrics["stage_progress_pct"], 0, 100)
+        )
+        return metrics
+
+
 @torch.no_grad()
 def episode(
     model,
@@ -88,11 +128,9 @@ def episode(
         max_stuck_steps=500,
     )
     device = next(model.parameters()).device
-    values, rewards = [], []
-    raw_return = 0.0
     try:
         obs, info = env.reset(seed=seed)
-        farthest = int(info.get("x_pos", 0))
+        trace = EpisodeTrace(int(info.get("x_pos", 0)))
         while True:
             tensor = torch.as_tensor(obs, device=device).unsqueeze(0)
             out = model(tensor)
@@ -106,11 +144,8 @@ def episode(
             if on_decision is not None:
                 frame = info["raw_frame"].copy()
             next_obs, reward, terminated, truncated, next_info = env.step(action)
-            rewards.append(float(reward))
-            values.append(value)
-            raw_return += float(next_info["raw_reward"])
-            farthest = max(
-                farthest, int(next_info.get("frame_max_x", next_info["x_pos"]))
+            metrics = trace.record(
+                reward, value, terminated, truncated, next_info, max_steps
             )
             if on_decision is not None:
                 probs = torch.softmax(logits, dim=-1)[0].cpu().numpy()
@@ -123,7 +158,7 @@ def episode(
                     )
                 on_decision(
                     Decision(
-                        len(values) - 1,
+                        len(trace.values) - 1,
                         frame,
                         obs,
                         action,
@@ -135,56 +170,131 @@ def episode(
                     )
                 )
             obs, info = next_obs, next_info
-            if terminated or truncated:
-                metrics = dict(info["episode_metrics"])
-                break
-            if max_steps is not None and len(values) >= max_steps:
-                metrics = {
-                    "stage_id": stage,
-                    "flag_get": int(info["flag_get"]),
-                    "max_x_pos": farthest,
-                    "terminal_x_pos": int(info["x_pos"]),
-                    "death_cause": "step_limit",
-                    "stage_progress_pct": 100 * farthest / info["stage_max_x"],
-                    "raw_return": raw_return,
-                    "shaped_return": sum(rewards),
-                    "episode_steps": len(rewards),
-                    "game_score": int(info["score"]),
-                }
+            if metrics is not None:
                 break
     finally:
         env.close()
-    return metrics, values, discounted_returns(rewards, config.get("gamma", 0.99))
+    return (
+        metrics,
+        trace.values,
+        discounted_returns(trace.rewards, config.get("gamma", 0.99)),
+    )
+
+
+class EvaluationEnv:
+    """Keep an emulator warm between trials and rebuild when the protocol changes."""
+
+    def __init__(self):
+        self.env = None
+        self.settings = None
+
+    def reset(self, *, seed, options):
+        if self.settings != options:
+            self.close()
+            self.env = make_env(**options)
+            self.settings = dict(options)
+        return self.env.reset(seed=seed)
+
+    def step(self, action):
+        return self.env.step(action)
+
+    def close(self):
+        if self.env is not None:
+            self.env.close()
+
+
+def evaluation_pool(episodes, num_envs=None):
+    width = min(episodes, 10 if num_envs is None else num_envs)
+    if width < 1:
+        raise ValueError("episodes and num_envs must be positive")
+    cls = DummyVecEnv if width == 1 else SubprocVecEnv
+    return cls([EvaluationEnv] * width)
+
+
+@torch.no_grad()
+def _batched_trials(model, config, stage, protocol, episodes, seed, max_steps, pool):
+    max_noop, sticky_prob = PROTOCOLS[protocol]
+    options = {
+        "stage": stage,
+        "max_noop": max_noop,
+        "sticky_prob": sticky_prob,
+        "max_stuck_steps": 500,
+        "reward_mode": config["reward_mode"],
+    }
+    device = next(model.parameters()).device
+    gamma = config.get("gamma", 0.99)
+    observations, traces, trial_ids = {}, {}, {}
+    completed = [None] * episodes
+    next_trial = 0
+    while True:
+        # A free slot takes the next trial ID. Its seed depends only on that ID.
+        free = [i for i in range(pool.num_envs) if i not in observations]
+        seeds = {}
+        for slot in free[: episodes - next_trial]:
+            trial_ids[slot] = next_trial
+            seeds[slot] = seed + next_trial
+            next_trial += 1
+        if seeds:
+            for slot, (obs, info) in pool.reset_selected(seeds, options).items():
+                observations[slot] = obs
+                traces[slot] = EpisodeTrace(int(info.get("x_pos", 0)))
+        if not observations:
+            break
+        slots = list(observations)
+        batch = np.stack([observations[i] for i in slots])
+        out = model(torch.as_tensor(batch, device=device))
+        if config["algo"] in Q_ALGOS:
+            logits, values = out, out.max(dim=-1).values
+        else:
+            logits, values = out
+        actions = dict(zip(slots, logits.argmax(-1).tolist(), strict=True))
+        transitions = pool.step_selected(actions)
+        for slot, value in zip(slots, values.tolist(), strict=True):
+            obs, reward, term, trunc, info = transitions[slot]
+            trace = traces[slot]
+            metrics = trace.record(reward, value, term, trunc, info, max_steps)
+            if metrics is None:
+                observations[slot] = obs
+            else:
+                trial = trial_ids[slot]
+                metrics["trial_seed"] = seed + trial
+                completed[trial] = (
+                    metrics,
+                    sum(trace.values),
+                    discounted_returns(trace.rewards, gamma).sum(),
+                )
+                del observations[slot], traces[slot], trial_ids[slot]
+    return completed
 
 
 def evaluate(
-    model, config, *, stage="1-1", protocol="noop", episodes=10, seed=42, max_steps=None
+    model,
+    config,
+    *,
+    stage="1-1",
+    protocol="noop",
+    episodes=10,
+    seed=42,
+    max_steps=None,
+    num_envs=None,
+    pool=None,
 ):
-    if episodes < 1:
-        raise ValueError("episodes must be positive")
-    max_noop, sticky_prob = PROTOCOLS[protocol]
-    records = []
-    value_sum = return_sum = 0.0
-    steps = 0
+    """Greedy batched inference in the caller; seeded NES trials stay in CPU workers."""
+    if episodes < 1 or (max_steps is not None and max_steps < 1):
+        raise ValueError("episodes and max_steps must be positive")
     was_training = model.training
     try:
         model.eval()
-        for trial in range(episodes):
-            metrics, values, returns = episode(
-                model,
-                config,
-                stage,
-                seed=seed + trial,
-                max_noop=max_noop,
-                sticky_prob=sticky_prob,
-                max_steps=max_steps,
+        context = (
+            evaluation_pool(episodes, num_envs) if pool is None else nullcontext(pool)
+        )
+        with context as envs:
+            trials = _batched_trials(
+                model, config, stage, protocol, episodes, seed, max_steps, envs
             )
-            records.append(metrics)
-            steps += len(values)
-            value_sum += sum(values)
-            return_sum += returns.sum()
     finally:
         model.train(was_training)
+    records = [trial[0] for trial in trials]
     means = {
         key: float(np.mean([record[key] for record in records]))
         for key in (
@@ -207,42 +317,51 @@ def evaluate(
         cleared_steps=float(np.mean(cleared)) if cleared else None,
     )
     if config["algo"] in Q_ALGOS:
+        steps = sum(r["episode_steps"] for r in records)
         result.update(
-            predicted_mean_q=value_sum / steps, empirical_mc_return=return_sum / steps
+            predicted_mean_q=sum(t[1] for t in trials) / steps,
+            empirical_mc_return=sum(t[2] for t in trials) / steps,
         )
     return result
 
 
-def evaluate_checkpoint(path, episodes=20, max_steps=None):
+def evaluate_checkpoint(
+    path, episodes=20, max_steps=None, *, num_envs=None, device="auto"
+):
     checkpoint = torch.load(path, map_location="cpu", mmap=True, weights_only=False)
-    model, config, _ = _policy_from_state(checkpoint, "cpu")
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    model, config, _ = _policy_from_state(checkpoint, device)
     global_step = checkpoint["global_step"]
     wall_seconds = checkpoint.get("wall_seconds")
     del checkpoint
     multi = len(config["stages"]) > 1
-    for stage in ALL_STAGES if multi else config["stages"]:
-        for protocol in ("noop", "sticky") if multi else PROTOCOLS:
-            result = evaluate(
-                model,
-                config,
-                stage=stage,
-                protocol=protocol,
-                episodes=episodes,
-                seed=config["seed"] + 10000,
-                max_steps=max_steps,
-            )
-            yield dict(
-                run_id=config["run_id"],
-                seed=config["seed"],
-                algo=config["algo"],
-                backbone=config["backbone"],
-                reward_mode=config["reward_mode"],
-                kind="eval",
-                offline=True,
-                step=global_step,
-                wall_seconds=wall_seconds,
-                **result,
-            )
+    with evaluation_pool(episodes, num_envs) as pool:
+        for stage in ALL_STAGES if multi else config["stages"]:
+            for protocol in ("noop", "sticky") if multi else PROTOCOLS:
+                result = evaluate(
+                    model,
+                    config,
+                    stage=stage,
+                    protocol=protocol,
+                    episodes=episodes,
+                    seed=config["seed"] + 10000,
+                    max_steps=max_steps,
+                    pool=pool,
+                )
+                yield dict(
+                    run_id=config["run_id"],
+                    seed=config["seed"],
+                    algo=config["algo"],
+                    backbone=config["backbone"],
+                    reward_mode=config["reward_mode"],
+                    kind="eval",
+                    offline=True,
+                    checkpoint_name=Path(path).name,
+                    step=global_step,
+                    wall_seconds=wall_seconds,
+                    **result,
+                )
 
 
 def main():
@@ -251,10 +370,20 @@ def main():
     parser.add_argument("--episodes", type=int, default=20)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--max-steps", type=int)
+    parser.add_argument("--device", default="auto", help="auto, cpu, cuda, or cuda:N")
+    parser.add_argument(
+        "--num-envs", type=int, help="Parallel NES workers (default up to 10)"
+    )
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8") as handle:
-        for row in evaluate_checkpoint(args.checkpoint, args.episodes, args.max_steps):
+        for row in evaluate_checkpoint(
+            args.checkpoint,
+            args.episodes,
+            args.max_steps,
+            num_envs=args.num_envs,
+            device=args.device,
+        ):
             handle.write(json.dumps(row, allow_nan=False) + "\n")
 
 

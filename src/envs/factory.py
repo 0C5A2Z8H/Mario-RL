@@ -41,10 +41,10 @@ def _stack(
 ):
     env = MarioJoypadWrapper(GymCompatWrapper(stage, record_rgb=record_rgb))
     env = RandomNoopResetWrapper(env, max_noop)
-    env = StickyActionWrapper(env, sticky_prob)
     env = SingleLifeWrapper(env)
     env = StuckTerminationWrapper(env, max_stuck_steps, skip)
     env = SkipFrameWrapper(env, skip, max_pool_last_2)
+    env = StickyActionWrapper(env, sticky_prob)
     env = MarioRewardWrapper(env, reward_mode)
     env = GrayResizeWrapper(env, width, height)
     return FrameStackWrapper(env, num_stack)

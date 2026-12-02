@@ -83,11 +83,16 @@ def train(config, root=PROJECT, resume=False, stop_at=None):
     if (path / "latest.pt").exists() and not resume:
         raise FileExistsError(f"Run already exists at {path}. Use --resume.")
     latest = (
-        torch.load(path / "latest.pt", map_location="cpu", weights_only=False)
+        torch.load(
+            path / "latest.pt", map_location="cpu", weights_only=False, mmap=True
+        )
         if resume
         else None
     )
-    if latest and latest["config"] != c:
+    if (
+        latest
+        and (latest["config"] | {"checkpoint_interval": c["checkpoint_interval"]}) != c
+    ):
         raise ValueError("Resuming requires the original run configuration.")
     target = min(stop_at or c["total_steps"], c["total_steps"])
     if target % c["num_envs"]:
@@ -123,12 +128,22 @@ def train(config, root=PROJECT, resume=False, stop_at=None):
         )
         trainer = trainer_cls(c, torch.device(device))
         obs, _ = vec.reset(seed=seed)
-        step, best, wall = 0, float("-inf"), 0
+        step, best, wall = 0, (float("-inf"), float("-inf")), 0
         if latest:
             trainer.restore(latest)
             vec.load_state_dict(latest["environment"])
             obs, step = latest["obs"], latest["global_step"]
             best, wall = latest["best"], latest["wall_seconds"]
+            # Earlier runs ranked by progress alone. Re-score the saved incumbent
+            # under the current protocol before comparing it with new policies.
+            if not isinstance(best, tuple):
+                best = (float("-inf"), float("-inf"))
+                if (path / "best_eval.pt").is_file():
+                    from src.eval.evaluate import load_policy
+
+                    incumbent, _, _ = load_policy(path / "best_eval.pt", device=device)
+                    best = evaluate_score(incumbent, c)
+                    del incumbent
             restore_rng(latest["rng"])
             del latest
         logger = Logger(root, c, step, wall)
@@ -139,9 +154,28 @@ def train(config, root=PROJECT, resume=False, stop_at=None):
             logger.close()
 
 
-def _run(c, vec, trainer, obs, step, target, best, path, logger):
-    from src.eval.evaluate import evaluate
+def evaluate_score(model, config, logger=None, step=None):
+    from src.eval.evaluate import evaluate, evaluation_pool
 
+    scores = []
+    with evaluation_pool(config["eval_episodes"], config.get("eval_num_envs")) as pool:
+        for stage in config["stages"]:
+            result = evaluate(
+                model,
+                config,
+                stage=stage,
+                episodes=config["eval_episodes"],
+                seed=config["seed"],
+                max_steps=config.get("eval_max_steps"),
+                pool=pool,
+            )
+            if logger is not None:
+                logger.write(step, "eval", **result)
+            scores.append((result["flag_clear_rate"], result["stage_progress_pct"]))
+    return tuple(map(float, np.mean(scores, axis=0)))
+
+
+def _run(c, vec, trainer, obs, step, target, best, path, logger):
     while step < target:
         before = step
         obs, step, metrics = trainer.advance(vec, obs, step, target, logger)
@@ -156,23 +190,12 @@ def _run(c, vec, trainer, obs, step, target, best, path, logger):
             weights["icm"] = trainer.icm.state_dict()
         if crossed(before, step, c["eval_interval"]):
             rng = capture_rng()
-            scores = []
             try:
-                for stage in c["stages"]:
-                    result = evaluate(
-                        trainer.model,
-                        c,
-                        stage=stage,
-                        episodes=c["eval_episodes"],
-                        seed=c["seed"],
-                        max_steps=c.get("eval_max_steps"),
-                    )
-                    logger.write(step, "eval", **result)
-                    scores.append(result["stage_progress_pct"])
+                candidate = evaluate_score(trainer.model, c, logger, step)
             finally:
                 restore_rng(rng)
-            if np.mean(scores) > best:
-                best = float(np.mean(scores))
+            if candidate > best:
+                best = candidate
                 atomic_save(weights, path / "best_eval.pt")
         for pct in (10, 30, 60):
             if before * 100 < c["total_steps"] * pct <= step * 100:
