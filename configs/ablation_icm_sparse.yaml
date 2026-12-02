@@ -1,0 +1,6 @@
+extends: ablation_ppo_sparse
+run_id: diag_icm_sparse
+icm: true
+icm_beta: 0.2
+intrinsic_coef: 0.5
+ent_coef: 0.015

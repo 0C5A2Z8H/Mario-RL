@@ -1,0 +1,99 @@
+{
+  "device": "cuda",
+  "device_name": "NVIDIA RTX 6000D",
+  "batch_size": 32,
+  "repeats": 30,
+  "models": [
+    {
+      "model": "NatureCNN-DQN",
+      "parameters": 1687719,
+      "forward_ms": 2.8432250255718827,
+      "modules": {
+        "encoder": {
+          "parameters": 1684128,
+          "percent": 99.78722761312754
+        },
+        "head": {
+          "parameters": 3591,
+          "percent": 0.21277238687245922
+        }
+      }
+    },
+    {
+      "model": "NatureCNN-Dueling",
+      "parameters": 1948840,
+      "forward_ms": 2.953950024675578,
+      "modules": {
+        "encoder": {
+          "parameters": 1684128,
+          "percent": 86.41694546499455
+        },
+        "value": {
+          "parameters": 131585,
+          "percent": 6.751965271648776
+        },
+        "advantage": {
+          "parameters": 133127,
+          "percent": 6.831089263356663
+        }
+      }
+    },
+    {
+      "model": "NatureCNN-AC",
+      "parameters": 1688232,
+      "forward_ms": 2.8655695205088705,
+      "modules": {
+        "encoder": {
+          "parameters": 1684128,
+          "percent": 99.75690544901411
+        },
+        "actor": {
+          "parameters": 3591,
+          "percent": 0.212707732112648
+        },
+        "critic": {
+          "parameters": 513,
+          "percent": 0.03038681887323543
+        }
+      }
+    },
+    {
+      "model": "IMPALA-AC",
+      "parameters": 2084824,
+      "forward_ms": 3.9063594886101782,
+      "modules": {
+        "encoder": {
+          "parameters": 2080720,
+          "percent": 99.80314885093418
+        },
+        "actor": {
+          "parameters": 3591,
+          "percent": 0.17224475543259288
+        },
+        "critic": {
+          "parameters": 513,
+          "percent": 0.024606393633227554
+        }
+      }
+    },
+    {
+      "model": "ICMModule",
+      "parameters": 660295,
+      "forward_ms": 3.3744345128070563,
+      "modules": {
+        "encoder": {
+          "parameters": 360992,
+          "percent": 54.671321151909375
+        },
+        "inverse_model": {
+          "parameters": 149511,
+          "percent": 22.64306105604313
+        },
+        "forward_model": {
+          "parameters": 149792,
+          "percent": 22.685617792047495
+        }
+      }
+    }
+  ]
+}

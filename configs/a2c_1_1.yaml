@@ -1,0 +1,13 @@
+extends: base_env
+run_id: main_a2c
+algo: a2c
+num_envs: 32
+rollout_steps: 64
+lr: 0.00025
+lr_final: 0.000025
+adam_eps: 0.00001
+gae_lambda: 0.95
+norm_adv: true
+vf_coef: 0.5
+ent_coef: 0.01
+max_grad_norm: 0.5

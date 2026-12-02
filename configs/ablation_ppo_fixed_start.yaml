@@ -1,0 +1,3 @@
+extends: ppo_1_1
+run_id: diag_ppo_fixed
+max_noop: 0

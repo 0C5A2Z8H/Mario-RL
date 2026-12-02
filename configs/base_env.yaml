@@ -1,0 +1,23 @@
+stages: ['1-1']
+test_stages: ['2-3', '2-4', '6-1', '8-1']
+stage_strategy: round_robin
+max_noop: 30
+sticky_prob: 0.0
+max_stuck_steps: 250
+skip: 4
+reward_mode: shaped
+backbone: nature
+num_actions: 7
+protocols:
+  deterministic: {max_noop: 0, sticky_prob: 0.0}
+  noop: {max_noop: 30, sticky_prob: 0.0}
+  sticky: {max_noop: 30, sticky_prob: 0.15}
+seed: 42
+total_steps: 5000000
+gamma: 0.99
+device: auto
+backend: spawn
+eval_interval: 250000
+eval_episodes: 10
+checkpoint_interval: 250000
+log_interval: 2048

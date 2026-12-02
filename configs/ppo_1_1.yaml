@@ -1,0 +1,8 @@
+extends: a2c_1_1
+run_id: main_ppo
+algo: ppo
+rollout_steps: 128
+num_epochs: 4
+num_minibatches: 8
+clip_coef: 0.15
+clip_vloss: true

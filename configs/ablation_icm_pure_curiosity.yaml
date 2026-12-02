@@ -1,0 +1,5 @@
+extends: ablation_icm_sparse
+run_id: diag_icm_pure
+reward_mode: pure_curiosity
+total_steps: 8000000
+intrinsic_coef: 1.0

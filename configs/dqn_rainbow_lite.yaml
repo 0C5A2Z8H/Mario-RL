@@ -1,0 +1,6 @@
+extends: dqn_double
+run_id: main_rainbow
+algo: rainbow
+dueling: true
+prioritized: true
+n_step: 3

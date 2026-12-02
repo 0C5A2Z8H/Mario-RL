@@ -1,0 +1,3 @@
+extends: ppo_1_1
+run_id: diag_ppo_raw_rew
+reward_mode: raw

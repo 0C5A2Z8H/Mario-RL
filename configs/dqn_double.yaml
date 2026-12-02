@@ -1,0 +1,4 @@
+extends: dqn_vanilla
+run_id: main_ddqn
+algo: ddqn
+double_q: true
