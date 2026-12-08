@@ -29,10 +29,11 @@ from src.eval.artifacts import (
 from src.eval.evaluate import PROTOCOLS, episode, load_policy
 
 
-def curves(axis, data, runs, key, ylabel, clock=False, window=1, label=None):
+def curves(axis, data, runs, key, ylabel, clock=False, window=1, label=None, style=None):
     """First average repeat records within a seed, then aggregate equally across seeds."""
     if window < 1:
         raise ValueError("train smoothing window must be positive")
+    fmt = style or ("-" if window > 1 else ".-")
     for name in runs:
         samples = data[data.run_id == name].dropna(subset=[key])
         if samples.empty:
@@ -50,7 +51,7 @@ def curves(axis, data, runs, key, ylabel, clock=False, window=1, label=None):
             else mean.index.to_numpy()
         )
         (line,) = axis.plot(
-            x, mean, ".-", linewidth=1.15, markersize=3, label=label or LABELS[name]
+            x, mean, fmt, linewidth=1.15, markersize=3, label=label or LABELS[name]
         )
         sigma = grouped[key].std()
         if sigma.notna().any():
@@ -72,8 +73,10 @@ def q_diagnostics(online, train, train_window):
     """Compare Q and MC on the same No-op evaluation trajectories for each model."""
     fig = plt.figure(figsize=(12, 6.5))
     grid = fig.add_gridspec(2, 6)
+    shared = None
     for i, run in enumerate(DQN):
-        ax = fig.add_subplot(grid[0, 2 * i : 2 * i + 2])
+        ax = fig.add_subplot(grid[0, 2 * i : 2 * i + 2], sharey=shared)
+        shared = shared or ax
         curves(
             ax,
             online,
@@ -81,6 +84,7 @@ def q_diagnostics(online, train, train_window):
             "predicted_mean_q",
             "Discounted return",
             label="Predicted max Q",
+            style=".-",
         )
         curves(
             ax,
@@ -89,6 +93,7 @@ def q_diagnostics(online, train, train_window):
             "empirical_mc_return",
             "Discounted return",
             label="Empirical MC",
+            style=".--",
         )
         ax.set_title(LABELS[run])
     ax = fig.add_subplot(grid[1, :3])

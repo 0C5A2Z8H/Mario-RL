@@ -42,4 +42,4 @@ MIT applies to repository code. Super Mario Bros and its game assets belong to t
 
 ## 批量评测 / Batch evaluation
 
-`bash scripts/run_phase5_eval.sh [实验根目录]` 会评测每次训练保存的全部权重，为每个 checkpoint 写入独立的 JSONL，再生成图、视频与报告。默认使用 CUDA 推理，每档评测 20 回合、最多 10 个 NES 子进程。可通过 `DEVICE`、`EVAL_EPISODES`、`EVAL_NUM_ENVS` 调整。报告使用各个种子的 `final.pt` 进行汇总，展示用权重优先选 seed 42。在线评测可在训练配置中设置 `eval_num_envs`。
+`bash scripts/run_phase5_eval.sh [实验根目录]` 默认评测每个训练目录的 `final.pt`（跳过 `latest.pt` 与已有结果；可用 `EVAL_TARGETS="final.pt best_eval.pt"`、`EVAL_ALL=1`、`FORCE=1` 覆盖），为每个 checkpoint 写入独立的 JSONL，再生成图、视频与报告。默认使用 CUDA 推理，每档评测 20 回合、最多 10 个 NES 子进程。可通过 `DEVICE`、`EVAL_EPISODES`、`EVAL_NUM_ENVS` 调整。报告使用各个种子的 `final.pt` 进行汇总，展示用权重优先选 seed 42。在线评测可在训练配置中设置 `eval_num_envs`。

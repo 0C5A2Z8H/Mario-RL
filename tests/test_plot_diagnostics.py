@@ -20,6 +20,7 @@ def test_train_smoothing_precedes_equal_seed_aggregation():
     try:
         plots.curves(ax, data, ["main_ppo"], "entropy", "Entropy", window=2)
         np.testing.assert_allclose(ax.lines[0].get_ydata(), [50, 2, 48])
+        assert ax.lines[0].get_marker() == "None"
     finally:
         plt.close(fig)
 
@@ -43,6 +44,7 @@ def test_q_bias_uses_paired_eval_rows_and_shared_axes():
             q, mc = fig.axes[idx].lines
             assert q.get_ydata()[0] == online.predicted_mean_q[idx]
             assert mc.get_ydata()[0] == online.empirical_mc_return[idx]
+            assert q.get_linestyle() == "-" and mc.get_linestyle() == "--"
         assert [line.get_ydata()[0] for line in fig.axes[3].lines[:3]] == [2, -1, 3]
     finally:
         plt.close(fig)
