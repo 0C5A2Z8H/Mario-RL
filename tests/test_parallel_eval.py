@@ -70,6 +70,56 @@ def test_parallel_evaluation_matches_seeded_scalar_trajectories():
     )
 
 
+class StochasticACPolicy(nn.Module):
+    """Non-degenerate actor-critic logits to verify seeded stochastic parity."""
+
+    def __init__(self):
+        super().__init__()
+        self.logits = nn.Parameter(torch.tensor([0.1, 0.9, 0.8, 0.6, 0.7, 0.2, -0.3]))
+
+    def forward(self, observations):
+        scale = observations.float().mean(dim=(1, 2, 3)) / 255
+        logits = self.logits.unsqueeze(0) + scale[:, None] * 0.2
+        return logits, scale
+
+
+def test_parallel_stochastic_policy_matches_seeded_scalar_trajectories():
+    model = StochasticACPolicy()
+    cfg = {"algo": "ppo", "reward_mode": "shaped", "gamma": 0.99}
+    result = evaluate(
+        model, cfg, stage="1-1", protocol="noop", episodes=3, seed=55, max_steps=16, num_envs=2
+    )
+    assert result["decoding"] == "stochastic"
+    noop, sticky = PROTOCOLS["noop"]
+    reference = [
+        episode(
+            model,
+            cfg,
+            "1-1",
+            seed=55 + i,
+            max_noop=noop,
+            sticky_prob=sticky,
+            max_steps=16,
+        )
+        for i in range(3)
+    ]
+    assert [
+        dict(m, trial_seed=55 + i) for i, (m, _, _) in enumerate(reference)
+    ] == result["episodes"]
+    greedy = evaluate(
+        model,
+        cfg,
+        stage="1-1",
+        protocol="noop",
+        episodes=1,
+        seed=55,
+        max_steps=8,
+        num_envs=1,
+        greedy=True,
+    )
+    assert greedy["decoding"] == "greedy"
+
+
 def test_checkpoint_evaluation_bounded_and_has_identity(tmp_path):
     cfg = {
         "algo": "ddqn",

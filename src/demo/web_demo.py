@@ -22,10 +22,15 @@ def build_demo(root=Path(".")):
         if p.name != "latest.pt"
     )
 
-    def replay(weight, stage, noop, sticky, with_hud, with_cam, seed):
+    def replay(weight, stage, noop, sticky, decoding, with_hud, with_cam, seed):
         if weight not in weights:
             raise gr.Error("Select a checkpoint from the local experiment directory.")
         model, config, icm = load_policy(root / weight)
+        greedy = (
+            True
+            if decoding == "Greedy argmax"
+            else (False if decoding == "Stochastic π(a|s)" else None)
+        )
         panel = HUD(config["run_id"], stage, config["algo"] in Q_ALGOS)
         directory = root / "outputs/videos"
         directory.mkdir(parents=True, exist_ok=True)
@@ -51,6 +56,7 @@ def build_demo(root=Path(".")):
                     sticky_prob=float(sticky),
                     on_decision=frame,
                     icm=icm,
+                    greedy=greedy,
                 )
         except Exception:
             Path(path).unlink(missing_ok=True)
@@ -79,6 +85,11 @@ def build_demo(root=Path(".")):
             sticky = gr.Slider(
                 0, 0.25, value=0, step=0.01, label="Sticky action probability"
             )
+            decoding = gr.Dropdown(
+                choices=["Auto", "Stochastic π(a|s)", "Greedy argmax"],
+                value="Auto",
+                label="Action decoding",
+            )
             hud = gr.Checkbox(value=True, label="HUD")
             cam = gr.Checkbox(value=False, label="Grad-CAM")
         run = gr.Button("Run episode", interactive=bool(weights))
@@ -87,7 +98,7 @@ def build_demo(root=Path(".")):
         values = gr.Plot(label="Value trajectory")
         run.click(
             replay,
-            [weight, stage, noop, sticky, hud, cam, seed],
+            [weight, stage, noop, sticky, decoding, hud, cam, seed],
             [video, metrics, values],
         )
     return app

@@ -1,4 +1,9 @@
-"""Seeded greedy policy evaluation on individual stages and held-out stages."""
+"""Seeded policy evaluation on individual stages and held-out stages.
+
+Value-based policies default to greedy argmax Q(s, a); policy-gradient policies
+default to seeded stochastic sampling a ~ pi(.|s) so NES button-release dynamics
+match training, with an explicit greedy override for diagnostics.
+"""
 
 import argparse
 import json
@@ -102,6 +107,17 @@ class EpisodeTrace:
         return metrics
 
 
+def _use_greedy(config, greedy=None):
+    return (config["algo"] in Q_ALGOS) if greedy is None else bool(greedy)
+
+
+def _select_action(logits_1d, greedy, generator):
+    if greedy:
+        return int(logits_1d.argmax(-1).item())
+    probs = torch.softmax(logits_1d.detach().float().cpu(), dim=-1)
+    return int(torch.multinomial(probs, num_samples=1, generator=generator).item())
+
+
 @torch.no_grad()
 def episode(
     model,
@@ -114,11 +130,14 @@ def episode(
     max_steps=None,
     on_decision=None,
     icm=None,
+    greedy=None,
 ):
     """Run one episode. Frame callbacks see s_t, aligned with its decision."""
     if max_steps is not None and max_steps < 1:
         raise ValueError("max_steps must be positive")
     q_policy = config["algo"] in Q_ALGOS
+    use_greedy = _use_greedy(config, greedy)
+    generator = torch.Generator(device="cpu").manual_seed(int(seed))
     env = make_env(
         stage,
         record_rgb=on_decision is not None,
@@ -140,7 +159,7 @@ def episode(
             else:
                 logits, critic = out
                 value = float(critic.item())
-            action = int(logits.argmax(-1).item())
+            action = _select_action(logits[0], use_greedy, generator)
             if on_decision is not None:
                 frame = info["raw_frame"].copy()
             next_obs, reward, terminated, truncated, next_info = env.step(action)
@@ -212,7 +231,9 @@ def evaluation_pool(episodes, num_envs=None):
 
 
 @torch.no_grad()
-def _batched_trials(model, config, stage, protocol, episodes, seed, max_steps, pool):
+def _batched_trials(
+    model, config, stage, protocol, episodes, seed, max_steps, pool, greedy=None
+):
     max_noop, sticky_prob = PROTOCOLS[protocol]
     options = {
         "stage": stage,
@@ -223,7 +244,8 @@ def _batched_trials(model, config, stage, protocol, episodes, seed, max_steps, p
     }
     device = next(model.parameters()).device
     gamma = config.get("gamma", 0.99)
-    observations, traces, trial_ids = {}, {}, {}
+    use_greedy = _use_greedy(config, greedy)
+    observations, traces, trial_ids, generators = {}, {}, {}, {}
     completed = [None] * episodes
     next_trial = 0
     while True:
@@ -231,8 +253,10 @@ def _batched_trials(model, config, stage, protocol, episodes, seed, max_steps, p
         free = [i for i in range(pool.num_envs) if i not in observations]
         seeds = {}
         for slot in free[: episodes - next_trial]:
+            trial_seed = int(seed + next_trial)
             trial_ids[slot] = next_trial
-            seeds[slot] = seed + next_trial
+            seeds[slot] = trial_seed
+            generators[slot] = torch.Generator(device="cpu").manual_seed(trial_seed)
             next_trial += 1
         if seeds:
             for slot, (obs, info) in pool.reset_selected(seeds, options).items():
@@ -247,7 +271,14 @@ def _batched_trials(model, config, stage, protocol, episodes, seed, max_steps, p
             logits, values = out, out.max(dim=-1).values
         else:
             logits, values = out
-        actions = dict(zip(slots, logits.argmax(-1).tolist(), strict=True))
+        if use_greedy:
+            actions = dict(zip(slots, logits.argmax(-1).tolist(), strict=True))
+        else:
+            logits_cpu = logits.detach().float().cpu()
+            actions = {
+                slot: _select_action(logits_cpu[row], False, generators[slot])
+                for row, slot in enumerate(slots)
+            }
         transitions = pool.step_selected(actions)
         for slot, value in zip(slots, values.tolist(), strict=True):
             obs, reward, term, trunc, info = transitions[slot]
@@ -263,7 +294,7 @@ def _batched_trials(model, config, stage, protocol, episodes, seed, max_steps, p
                     sum(trace.values),
                     discounted_returns(trace.rewards, gamma).sum(),
                 )
-                del observations[slot], traces[slot], trial_ids[slot]
+                del observations[slot], traces[slot], trial_ids[slot], generators[slot]
     return completed
 
 
@@ -278,10 +309,12 @@ def evaluate(
     max_steps=None,
     num_envs=None,
     pool=None,
+    greedy=None,
 ):
-    """Greedy batched inference in the caller; seeded NES trials stay in CPU workers."""
+    """Batched policy evaluation in the caller; seeded NES trials stay in CPU workers."""
     if episodes < 1 or (max_steps is not None and max_steps < 1):
         raise ValueError("episodes and max_steps must be positive")
+    use_greedy = _use_greedy(config, greedy)
     was_training = model.training
     try:
         model.eval()
@@ -290,7 +323,15 @@ def evaluate(
         )
         with context as envs:
             trials = _batched_trials(
-                model, config, stage, protocol, episodes, seed, max_steps, envs
+                model,
+                config,
+                stage,
+                protocol,
+                episodes,
+                seed,
+                max_steps,
+                envs,
+                greedy=use_greedy,
             )
     finally:
         model.train(was_training)
@@ -310,6 +351,7 @@ def evaluate(
     result = dict(
         stage=stage,
         protocol=protocol,
+        decoding="greedy" if use_greedy else "stochastic",
         episodes=records,
         **means,
         flag_clear_rate=means["flag_get"],
@@ -326,7 +368,7 @@ def evaluate(
 
 
 def evaluate_checkpoint(
-    path, episodes=20, max_steps=None, *, num_envs=None, device="auto"
+    path, episodes=20, max_steps=None, *, num_envs=None, device="auto", greedy=None
 ):
     checkpoint = torch.load(path, map_location="cpu", mmap=True, weights_only=False)
     if device == "auto":
@@ -348,6 +390,7 @@ def evaluate_checkpoint(
                     seed=config["seed"] + 10000,
                     max_steps=max_steps,
                     pool=pool,
+                    greedy=greedy,
                 )
                 yield dict(
                     run_id=config["run_id"],
@@ -374,7 +417,17 @@ def main():
     parser.add_argument(
         "--num-envs", type=int, help="Parallel NES workers (default up to 10)"
     )
+    decoding = parser.add_mutually_exclusive_group()
+    decoding.add_argument(
+        "--greedy", action="store_true", help="Force greedy argmax decoding"
+    )
+    decoding.add_argument(
+        "--stochastic",
+        action="store_true",
+        help="Force stochastic softmax/categorical sampling",
+    )
     args = parser.parse_args()
+    greedy = True if args.greedy else (False if args.stochastic else None)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8") as handle:
         for row in evaluate_checkpoint(
@@ -383,6 +436,7 @@ def main():
             args.max_steps,
             num_envs=args.num_envs,
             device=args.device,
+            greedy=greedy,
         ):
             handle.write(json.dumps(row, allow_nan=False) + "\n")
 
