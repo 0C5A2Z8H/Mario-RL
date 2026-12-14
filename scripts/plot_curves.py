@@ -154,6 +154,14 @@ def heatmap(axis, grid, labels, xlabels, title, maximum=None):
     )
     for tick in axis.get_xticklabels():
         tick.set_rotation(35)
+    arr = np.asarray(grid, dtype=float)
+    vmax = float(maximum) if maximum is not None else max(float(np.nanmax(arr)), 1e-8)
+    for r in range(arr.shape[0]):
+        for c in range(arr.shape[1]):
+            val = arr[r, c]
+            txt = f"{val * 100:.0f}%" if vmax <= 1.01 else f"{val:.0f}%"
+            color = "black" if val > 0.58 * vmax else "white"
+            axis.text(c, r, txt, ha="center", va="center", color=color, fontsize=7)
     axis.figure.colorbar(im, ax=axis, shrink=0.85)
 
 
@@ -185,12 +193,15 @@ def terminal_distribution(axis, data):
                 if min(2, int(3 * step / max(final_step, 1))) == idx
                 and not m["flag_get"]
             ]
-            values.append(np.histogram(positions, bins=bins)[0])
-            labels.append(f"{LABELS[run]} · {phase}")
+            hist = np.histogram(positions, bins=bins)[0].astype(float)
+            total = hist.sum()
+            values.append(100.0 * hist / total if total > 0 else hist)
+            labels.append(f"{LABELS[run]} · {phase} (n={int(total):,})")
     im = axis.imshow(values, extent=(0, 3300, 5.5, -0.5), aspect="auto", cmap="magma")
     axis.set_yticks(range(len(labels)), labels)
-    axis.set(
-        xlabel="World 1-1 terminal x (px)", title="Episode endings by training third"
+    axis.set(xlabel="World 1-1 terminal x (px)")
+    axis.set_title(
+        "Row-normalized failure location density by training third", pad=22
     )
     for x, name in [
         (480, "Goomba"),
@@ -199,9 +210,9 @@ def terminal_distribution(axis, data):
         (2800, "Stairs"),
         (3161, "Flag"),
     ]:
-        axis.axvline(x, color="#77d6cb", lw=0.8, alpha=0.8)
-        axis.text(x, 5.6, name, fontsize=7, rotation=45, ha="right", va="top")
-    axis.figure.colorbar(im, ax=axis, label="Episode count")
+        axis.axvline(x, color="#77d6cb", lw=0.9, alpha=0.85)
+        axis.text(x, -0.62, name, fontsize=8, ha="center", va="bottom", color="#1f6f68")
+    axis.figure.colorbar(im, ax=axis, label="Row failure share (%)")
 
 
 def generate(root=Path("."), max_steps=None, train_window=10):
@@ -258,15 +269,18 @@ def generate(root=Path("."), max_steps=None, train_window=10):
     terminal_distribution(ax, data)
     save(fig, "04_world_1_1_death_heatmap.png")
 
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.5))
-    for ax, key in zip(axes, ["flag_clear_rate", "stage_progress_pct"]):
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.6))
+    for ax, key, ymax in zip(
+        axes, ["flag_clear_rate", "stage_progress_pct"], [1.05, 114]
+    ):
         sample = final[
             (final.stage == "1-1") & final.run_id.isin(["diag_ppo_fixed", "main_ppo"])
         ]
         stats = sample.pivot_table(index="protocol", columns="run_id", values=key)
         stats = stats.reindex(PROTOCOLS)
         stats.rename(columns=LABELS).plot.bar(ax=ax, rot=0)
-        ax.set(ylabel=key.replace("_", " "), xlabel="Evaluation protocol")
+        ax.set(ylabel=key.replace("_", " "), xlabel="Evaluation protocol", ylim=(0, ymax))
+        ax.legend(title="Training start", loc="upper right", fontsize=8)
     save(fig, "05_ablation_antimemorization.png")
 
     fig, axes = plt.subplots(1, 3, figsize=(12, 3.5))
@@ -281,6 +295,8 @@ def generate(root=Path("."), max_steps=None, train_window=10):
             key.rsplit("/", 1)[-1],
             window=1 if key == "max_x_pos" else train_window,
         )
+        if key == "icm/intrinsic_reward_mean":
+            ax.set_yscale("log")
     save(fig, "06_ablation_icm_curiosity.png")
 
     fig, axes = plt.subplots(2, 2, figsize=(13, 6))

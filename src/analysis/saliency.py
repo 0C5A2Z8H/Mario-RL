@@ -13,9 +13,15 @@ def grad_cam(model, obs, action=None):
         logits = result[0] if isinstance(result, tuple) else result
         target = int(logits.argmax(-1).item()) if action is None else action
         activation = model.encoder.get_last_conv_activations()
-        (gradient,) = torch.autograd.grad(logits[0, target], activation)
+        # Use shift-invariant action advantage (z_a - mean z) for policy logits.
+        score = logits[0, target] - logits[0].mean()
+        (gradient,) = torch.autograd.grad(score, activation)
         weights = gradient.mean(dim=(-2, -1), keepdim=True)
-        heat = (weights * activation).sum(dim=1).clamp_min(0)[0].detach().cpu().numpy()
+        heat = (weights * activation).sum(dim=1).clamp_min(0)[0]
+        if float(heat.detach().max()) <= 1e-8:
+            pos_weights = gradient.clamp_min(0).mean(dim=(-2, -1), keepdim=True)
+            heat = (pos_weights * activation).sum(dim=1).clamp_min(0)[0]
+        heat = heat.detach().cpu().numpy()
     heat = cv2.resize(
         heat, tuple(reversed(obs.shape[-2:])), interpolation=cv2.INTER_LINEAR
     )

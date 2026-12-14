@@ -16,6 +16,6 @@
 | PPO policy and value clipping | Lπ = −E[min(ρ A, clip(ρ, 1−ε, 1+ε) A)] | `ppo_objective` | [src/agents/ppo.py:10–38](../src/agents/ppo.py#L10-L38) |
 | ICM inverse / forward dynamics | rᵢ = η ‖f(φ(s),a) − φ(s′)‖² / 2 | `ICMModule.forward` | [src/models/icm.py:32–40](../src/models/icm.py#L32-L40) |
 | ICM auxiliary objective | L = (1−β) CE(a, â) + β L_forward | `ICMModule.loss` | [src/models/icm.py:46–56](../src/models/icm.py#L46-L56) |
-| Grad-CAM | Lᵃ = ReLU(Σₖ meanᵢⱼ(∂yᵃ/∂Aᵏᵢⱼ) Aᵏ) | `grad_cam` | [src/analysis/saliency.py:8–24](../src/analysis/saliency.py#L8-L24) |
+| Grad-CAM | Lᵃ = ReLU(Σₖ meanᵢⱼ(∂yᵃ/∂Aᵏᵢⱼ) Aᵏ) | `grad_cam` | [src/analysis/saliency.py:8–30](../src/analysis/saliency.py#L8-L30) |
 | Spawn vector sampler | N independent environments; Δsteps = N per vector tick | `SubprocVecEnv.__init__` | [src/envs/vec_env.py:194–210](../src/envs/vec_env.py#L194-L210) |
 | Auto-reset terminal observation | Vbootstrap = (1−terminated) V(terminal_obs) | `_transition` | [src/envs/vec_env.py:12–23](../src/envs/vec_env.py#L12-L23) |
