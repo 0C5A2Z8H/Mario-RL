@@ -10,7 +10,7 @@ from .compat import (
     MarioJoypadWrapper,
     MultiStageMarioEnv,
 )
-from .vec_env import DummyVecEnv, SubprocVecEnv
+from .vec_env import DummyVecEnv, SharedMemoryVecEnv, SubprocVecEnv
 from .wrappers import (
     FrameStackWrapper,
     GrayResizeWrapper,
@@ -35,6 +35,7 @@ def _stack(
     reward_mode,
     record_rgb,
     max_pool_last_2,
+    fast_pool,
     width,
     height,
     num_stack,
@@ -43,7 +44,7 @@ def _stack(
     env = RandomNoopResetWrapper(env, max_noop)
     env = SingleLifeWrapper(env)
     env = StuckTerminationWrapper(env, max_stuck_steps, skip)
-    env = SkipFrameWrapper(env, skip, max_pool_last_2)
+    env = SkipFrameWrapper(env, skip, max_pool_last_2, fast_pool)
     env = StickyActionWrapper(env, sticky_prob)
     env = MarioRewardWrapper(env, reward_mode)
     env = GrayResizeWrapper(env, width, height)
@@ -61,6 +62,7 @@ def make_env(
     reward_mode="shaped",
     record_rgb=False,
     max_pool_last_2=True,
+    fast_pool=True,
     width=84,
     height=84,
     num_stack=4,
@@ -78,6 +80,7 @@ def make_env(
         reward_mode=reward_mode,
         record_rgb=record_rgb,
         max_pool_last_2=max_pool_last_2,
+        fast_pool=fast_pool,
         width=width,
         height=height,
         num_stack=num_stack,
@@ -93,7 +96,9 @@ def make_env(
     )
 
 
-def make_vec_env(num_envs, stages=("1-1",), seed=0, subprocess=True, **options):
+def make_vec_env(
+    num_envs, stages=("1-1",), seed=0, subprocess=True, backend=None, **options
+):
     stages = (stages,) if isinstance(stages, str) else tuple(stages)
     if not stages:
         raise ValueError("at least one stage is required")
@@ -114,5 +119,9 @@ def make_vec_env(num_envs, stages=("1-1",), seed=0, subprocess=True, **options):
                 **options,
             )
         )
-    cls = SubprocVecEnv if subprocess else DummyVecEnv
-    return cls(makers, seed=seed)
+    if backend is None:
+        backend = "spawn" if subprocess else "dummy"
+    backends = {"spawn": SubprocVecEnv, "dummy": DummyVecEnv, "shm": SharedMemoryVecEnv}
+    if backend not in backends:
+        raise ValueError(f"unknown vector backend {backend!r}")
+    return backends[backend](makers, seed=seed)

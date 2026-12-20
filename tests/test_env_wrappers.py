@@ -140,3 +140,43 @@ def test_raw_mode_matches_objective_metric_and_progress_is_bounded():
     _, reward, _, _, info = env.step(0)
     assert info["raw_reward"] == info["episode_metrics"]["raw_return"] == reward == 6
     assert info["episode_metrics"]["stage_progress_pct"] == 100.0
+
+
+@pytest.mark.parametrize("end", [1, 2, 3, 4])
+@pytest.mark.parametrize("pool", [True, False])
+def test_mutable_frames_pool_only_real_last_pair(end, pool):
+    class NoRGBCopy(np.ndarray):
+        def copy(self, *args, **kwargs):
+            raise AssertionError("per-frame strided RGB allocation")
+
+    class InPlaceFrames(FrameSequence):
+        def reset(self, **kwargs):
+            super().reset(**kwargs)
+            self.frame = self.frame.view(NoRGBCopy)
+            return self.frame, self.info.copy()
+
+    frames = InPlaceFrames([{"flag_get": t == end} for t in range(1, 5)])
+    wrapper = SkipFrameWrapper(frames, 4, pool)
+    wrapper.reset()
+    obs, _, term, _, _ = wrapper.step(1)
+    assert term
+    assert np.all(obs == (129 - end + int(pool and end > 1)))
+
+
+def test_fast_pool_identical_to_original_on_real_nes_early_exits():
+    options = {"max_noop": 0, "max_stuck_steps": 6}
+    old = make_env(**options, fast_pool=False)
+    new = make_env(**options)
+    try:
+        for action in (0, 1, 3, 4):
+            np.testing.assert_array_equal(old.reset(seed=24)[0], new.reset(seed=24)[0])
+            for _ in range(180):
+                before, after = old.step(action), new.step(action)
+                np.testing.assert_array_equal(before[0], after[0])
+                assert before[1:] == after[1:]
+                if before[2] or before[3]:
+                    break
+            assert before[2] or before[3]
+    finally:
+        old.close()
+        new.close()

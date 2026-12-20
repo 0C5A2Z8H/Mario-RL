@@ -109,7 +109,7 @@ class MultiStageMarioEnv:
     ):
         if not stages or any(s not in STAGE_MAX_X for s in stages):
             raise ValueError(f"unsupported stages {stages}")
-        if strategy not in ("round_robin", "uniform_random"):
+        if strategy not in ("round_robin", "uniform_random", "adaptive_plr"):
             raise ValueError(f"unknown stage strategy {strategy}")
         self.stages, self.builder, self.strategy = tuple(stages), builder, strategy
         self.offset, self.episode = offset, 0
@@ -117,6 +117,24 @@ class MultiStageMarioEnv:
         self.cache = {}
         self.active = None
         self.observation_space = Box(0, 255, (num_stack, height, width), dtype=np.uint8)
+        self.difficulty = np.ones(len(self.stages), dtype=np.float64)
+
+    @property
+    def stage_probabilities(self):
+        """Worker-local PLR-lite with a uniform fifth to keep revisiting easy stages."""
+        total = self.difficulty.sum()
+        if total < 1.0e-12:
+            return np.full(len(self.stages), 1 / len(self.stages))
+        return 0.8 * self.difficulty / total + 0.2 / len(self.stages)
+
+    def _update_difficulty(self, metrics):
+        failure = 1.0 - float(metrics["flag_get"])
+        residual = 1.0 - float(metrics["stage_progress_pct"]) / 100
+        score = (failure + residual) / 2
+        i = self.stages.index(self.stage)
+        self.difficulty[i] += 0.2 * (score - self.difficulty[i])
+        metrics["stage_difficulty"] = float(self.difficulty[i])
+        metrics["next_stage_probability"] = float(self.stage_probabilities[i])
 
     def _start(self, stage, seed, options):
         self.stage, self.seed, self.options = stage, seed, options
@@ -130,9 +148,13 @@ class MultiStageMarioEnv:
         if seed is not None:
             self.rng = np.random.default_rng(seed)
             self.episode = 0
+            self.difficulty.fill(1.0)
         idx = (self.offset + self.episode) % len(self.stages)
         if self.strategy == "uniform_random":
             idx = self.rng.integers(len(self.stages))
+        elif self.strategy == "adaptive_plr" and self.episode >= len(self.stages):
+            # Give every stage one episode before prioritizing the harder ones.
+            idx = self.rng.choice(len(self.stages), p=self.stage_probabilities)
         self.episode += 1
         episode_seed = int(self.rng.integers(2**32))
         return self._start(self.stages[idx], episode_seed, options)
@@ -140,13 +162,15 @@ class MultiStageMarioEnv:
     def step(self, action):
         result = self.active.step(action)
         self.actions.append(int(action))
+        if self.strategy == "adaptive_plr" and (result[2] or result[3]):
+            self._update_difficulty(result[-1]["episode_metrics"])
         return result
 
     def get_rgb_frame(self):
         return self.active.get_rgb_frame()
 
     def state_dict(self):
-        return {
+        state = {
             "stages": self.stages,
             "stage": self.stage,
             "episode": self.episode,
@@ -155,15 +179,23 @@ class MultiStageMarioEnv:
             "options": deepcopy(self.options),
             "actions": self.actions.copy(),
         }
+        if self.strategy == "adaptive_plr":
+            state["difficulty"] = self.difficulty.tolist()
+        return state
 
     def load_state_dict(self, state):
         if self.stages != tuple(state["stages"]):
             raise ValueError("checkpoint stage set differs from this environment")
+        if ("difficulty" in state) != (self.strategy == "adaptive_plr"):
+            raise ValueError("checkpoint adaptive stage strategy differs")
         self.episode = state["episode"]
         self.rng.bit_generator.state = state["rng"]
         obs, _ = self._start(state["stage"], state["seed"], state["options"])
         for action in state["actions"]:
             obs, *_ = self.step(action)
+        if "difficulty" in state:
+            # A terminal action may have been replayed. Never count it twice.
+            self.difficulty[:] = state["difficulty"]
         return obs
 
     def close(self):

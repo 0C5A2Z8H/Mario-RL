@@ -39,7 +39,9 @@ class StickyActionWrapper(Wrapper):
         if self.prob and self.rng.random() < self.prob:
             action = self.previous
         self.previous = action
-        return self.env.step(action)
+        transition = self.env.step(action)
+        transition[-1]["executed_action"] = int(action)
+        return transition
 
 
 class SingleLifeWrapper(Wrapper):
@@ -79,14 +81,49 @@ class StuckTerminationWrapper(Wrapper):
 
 
 class SkipFrameWrapper(Wrapper):
-    def __init__(self, env, skip=4, max_pool_last_2=True):
+    def __init__(self, env, skip=4, max_pool_last_2=True, fast_pool=True):
         super().__init__(env)
         self.skip, self.pool = skip, max_pool_last_2
+        self.fast_pool = fast_pool
+        self._scratch = None
 
     def reset(self, **kwargs):
         obs, info = self.env.reset(**kwargs)
         self.x, self.time = int(info["x_pos"]), int(info["time"])
+        self._screen = obs
         return obs, info
+
+    @staticmethod
+    def _native(obs):
+        # nes-py on little-endian systems exposes a negative-stride RGB slice
+        # of packed BGRx. Pooling all four bytes is equivalent after dropping x.
+        h, w = obs.shape[:2]
+        base = obs.base
+        if (
+            obs.strides == (4 * w, 4, -1)
+            and isinstance(base, np.ndarray)
+            and base.dtype == np.uint8
+            and base.flags.c_contiguous
+            and base.size == h * w * 4
+            and obs.ctypes.data == base.ctypes.data + 2
+        ):
+            return base.reshape(h, w, 4)
+        return obs
+
+    def _keep(self, obs):
+        if not self.fast_pool:
+            return obs.copy()  # Phase 5 reference for the systems benchmark.
+        previous = self._screen
+        self._screen = obs
+        if not np.shares_memory(previous, obs):
+            return obs  # independently owned frames can simply be borrowed
+        # An in-place producer can end unexpectedly on *any* next frame.
+        # Reuse one packed scratch buffer instead of allocating strided RGB copies.
+        frame = self._native(obs)
+        if self._scratch is None or self._scratch.shape != frame.shape:
+            self._scratch = np.empty_like(frame, subok=False)
+        np.copyto(self._scratch, frame)
+        return self._scratch
 
     def step(self, action):
         """Pool true consecutive NES images and sum individually clipped frame rewards."""
@@ -104,11 +141,14 @@ class SkipFrameWrapper(Wrapper):
             max_x = max(max_x, x)
             if term or trunc or i == self.skip - 1:
                 if self.pool and previous is not None:
-                    obs = np.maximum(previous, obs)
+                    if previous.shape != obs.shape:
+                        pooled = np.maximum(previous, self._native(obs), out=previous)
+                        obs = cv2.cvtColor(pooled, cv2.COLOR_BGRA2RGB)
+                    else:
+                        obs = np.maximum(previous, obs)
                 break
             if self.pool:
-                # nes-py mutates the same screen buffer on the next call.
-                previous = obs.copy()
+                previous = self._keep(obs)
         info.update(raw_reward=raw_reward, frame_max_x=max_x)
         return obs, raw_reward, term, trunc, info
 
