@@ -135,6 +135,42 @@ def test_rnd_observation_moments_and_target_are_frozen_between_collections():
             torch.testing.assert_close(before[key], t, rtol=0, atol=0)
 
 
+def test_rnd_moments_merge_uneven_batches_per_pixel():
+    from src.models.rnd import RNDModule
+
+    module = RNDModule()
+    torch.manual_seed(42)
+    obs = torch.randint(256, (7, 4, 84, 84), dtype=torch.uint8)
+    for batch in obs.split([1, 4, 2]):
+        module.update_observation_stats(batch)
+    frames = obs[:, -1:].double() / 255
+    # The initial 1e-4 pseudo-count has zero mean and unit variance.
+    count = 7.0001
+    mean = frames.sum(0, keepdim=True) / count
+    var = (frames.square().sum(0, keepdim=True) + 1e-4) / count - mean.square()
+    assert module.obs_count.item() == pytest.approx(count)
+    torch.testing.assert_close(module.obs_mean, mean.float(), rtol=0, atol=1e-6)
+    torch.testing.assert_close(module.obs_var, var.float(), rtol=0, atol=1e-6)
+
+
+def test_explicit_icm_accepts_legacy_auxiliary_state():
+    cfg = load_config("ablation_icm_pure_curiosity") | {"num_envs": 2}
+    legacy = PolicyTrainer(cfg, "cpu")
+    legacy.normalizer.update(np.array([1.0, 2.0]), np.array([False, True]))
+    state = dict(
+        legacy.state(), model=legacy.model.state_dict(), icm=legacy.icm.state_dict()
+    )
+    cfg.pop("icm")
+    restored = PolicyTrainer(cfg | {"curiosity_type": "icm"}, "cpu")
+    restored.restore(state)
+    assert restored.curiosity is restored.icm and restored.rnd is None
+    np.testing.assert_array_equal(restored.normalizer.returns, [1.0, 0.0])
+    for key, tensor in legacy.icm.state_dict().items():
+        torch.testing.assert_close(
+            restored.icm.state_dict()[key], tensor, atol=0, rtol=0
+        )
+
+
 def test_rnd_uses_true_final_frame_and_zero_external_signal():
     c = load_config("ext_rnd_pure_curiosity") | {"num_envs": 1}
     env = make_env(reward_mode=c["reward_mode"], max_noop=0, max_stuck_steps=1)
