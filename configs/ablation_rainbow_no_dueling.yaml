@@ -1,0 +1,3 @@
+extends: dqn_rainbow_lite
+run_id: ablation_rainbow_no_dueling
+dueling: false

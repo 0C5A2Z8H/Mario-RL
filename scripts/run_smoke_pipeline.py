@@ -17,6 +17,36 @@ os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 os.environ.setdefault("MPLBACKEND", "Agg")
 
 
+def smoke_config(config, steps, device):
+    """Shrink budgets without dropping the backend or the features under test."""
+    c = config.copy()
+    backend = "shm" if c["backend"] == "shm" else "dummy"
+    if c["run_id"] in {"main_ddqn", "multi_ppo_impala"}:
+        backend = "spawn"
+    c.update(
+        total_steps=steps,
+        num_envs=8,
+        rollout_steps=8,
+        num_epochs=1,
+        num_minibatches=2,
+        buffer_size=512,
+        batch_size=16,
+        learning_starts=32,
+        env_steps_per_update=32,
+        target_update_freq=128,
+        exploration_steps=steps,
+        max_stuck_steps=24,
+        eval_episodes=2 if c["run_id"] == "main_ddqn" else 1,
+        eval_max_steps=24,
+        eval_interval=steps // 2,
+        log_interval=64,
+        checkpoint_interval=steps // 2,
+        backend=backend,
+        device=device,
+    )
+    return c
+
+
 def run(root, steps=4096, device="auto"):
     import imageio.v2 as imageio
     import torch
@@ -33,30 +63,7 @@ def run(root, steps=4096, device="auto"):
     for cfg_file in sorted((PROJECT / "configs").glob("*.yaml")):
         if cfg_file.stem == "base_env":
             continue
-        c = load_config(cfg_file)
-        c.update(
-            total_steps=steps,
-            num_envs=8,
-            rollout_steps=8,
-            num_epochs=1,
-            num_minibatches=2,
-            buffer_size=512,
-            batch_size=16,
-            learning_starts=32,
-            env_steps_per_update=32,
-            target_update_freq=128,
-            exploration_steps=steps,
-            max_stuck_steps=24,
-            eval_episodes=2 if c["run_id"] == "main_ddqn" else 1,
-            eval_max_steps=24,
-            eval_interval=steps // 2,
-            log_interval=64,
-            checkpoint_interval=steps // 2,
-            backend="spawn"
-            if c["run_id"] in {"main_ddqn", "multi_ppo_impala"}
-            else "dummy",
-            device=device,
-        )
+        c = smoke_config(load_config(cfg_file), steps, device)
         started = time.monotonic()
         train(c, root, stop_at=steps // 2)
         result = train(c, root, resume=True)
@@ -106,6 +113,26 @@ def run(root, steps=4096, device="auto"):
         assert any(metric in row for row in rows), (
             f"No optimizer step in {directory.name}"
         )
+        if c.get("curiosity_type") == "rnd":
+            assert any("rnd/predictor_loss" in row for row in rows)
+            assert any(row.get("rnd/intrinsic_reward_mean", 0) > 0 for row in rows)
+            assert all(
+                row["episode_metrics"]["extrinsic_return"] == 0
+                for row in rows
+                if row["kind"] == "episode"
+            )
+        if c.get("action_conditioning") or c["stage_strategy"] == "adaptive_plr":
+            state = torch.load(
+                directory / "latest.pt", map_location="cpu", weights_only=False
+            )
+            if c.get("action_conditioning"):
+                assert state["prev_actions"].shape == (c["num_envs"],)
+            if c["stage_strategy"] == "adaptive_plr":
+                assert all(
+                    len(slot["difficulty"]) == len(c["stages"])
+                    for slot in state["environment"]
+                )
+            del state
         if c.get("icm"):
             assert any("icm/forward_loss" in row for row in rows)
             assert all(

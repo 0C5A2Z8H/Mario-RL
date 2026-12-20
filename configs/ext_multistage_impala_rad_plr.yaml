@@ -1,0 +1,5 @@
+extends: multistage_ppo_impala
+run_id: ext_multistage_impala_rad_plr
+backend: shm
+stage_strategy: adaptive_plr
+random_shift_pad: 4

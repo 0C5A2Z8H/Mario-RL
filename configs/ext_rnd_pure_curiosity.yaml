@@ -1,0 +1,8 @@
+extends: ablation_ppo_sparse
+run_id: ext_rnd_pure_curiosity
+backend: shm
+reward_mode: pure_curiosity
+curiosity_type: rnd
+ent_coef: 0.015
+intrinsic_coef: 1.0
+total_steps: 8000000

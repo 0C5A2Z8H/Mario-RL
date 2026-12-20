@@ -1,0 +1,4 @@
+extends: ppo_1_1
+run_id: ext_ppo_prev_action
+action_conditioning: true
+backend: shm

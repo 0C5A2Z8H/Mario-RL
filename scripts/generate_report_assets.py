@@ -13,6 +13,18 @@ if __package__ in (None, ""):
 SOURCE = Path(__file__).resolve().parents[1]
 FORMULAS = [
     (
+        "Action actually executed",
+        "envs/wrappers",
+        "StickyActionWrapper.step",
+        "aᵉₜ = aᵉₜ₋₁ with probability p, otherwise aₜ",
+    ),
+    (
+        "Packed NES frame pooling",
+        "envs/wrappers",
+        "SkipFrameWrapper._keep",
+        "pool = max(frameₖ₋₁, frameₖ) over the last two actual frames",
+    ),
+    (
         "Frame-skip raw reward",
         "envs/wrappers",
         "SkipFrameWrapper.step",
@@ -22,19 +34,37 @@ FORMULAS = [
         "Extrinsic reward modes",
         "envs/wrappers",
         "MarioRewardWrapper.step",
-        "shaped = clip((Δx − 0.1 Δclock + 50 flag − 15 death + 0.02 Δscore)/10, −5, 10); pure = 0",
+        "shaped = clip((Δx − 0.1 Δclock + 50 flag − 15 death + 0.02 Δscore)/10, −5, 10), sparse = 5 flag − 1.5 death, pure = 0",
+    ),
+    (
+        "NatureCNN",
+        "models/cnn",
+        "NatureCNN.__init__",
+        "4 × 84² → 64 × 7² → 512",
+    ),
+    (
+        "IMPALA-ResNet",
+        "models/cnn",
+        "ImpalaResNet.__init__",
+        "4 × 84² → 32 × 11² → 512, residual block x + F(x)",
+    ),
+    (
+        "PrevAction conditioning",
+        "models/actor_critic",
+        "ActorCriticNet.features",
+        "h = concat(encoder(oₜ), one_hot(aᵉₜ₋₁)), reset → 0",
     ),
     (
         "Shared Actor-Critic",
         "models/actor_critic",
         "ActorCriticNet.forward",
-        "logits = Wπ h + bπ; V = Wᵥ h + bᵥ",
+        "logits = Wπ h + bπ, V = Wᵥ h + bᵥ",
     ),
     (
         "Categorical policy",
         "models/actor_critic",
         "ActorCriticNet.get_action_and_value",
-        "π = softmax(logits); a ∼ π(·∣s)",
+        "π = softmax(logits), a ∼ π(·∣s)",
     ),
     (
         "Bellman / Double target",
@@ -42,12 +72,24 @@ FORMULAS = [
         "td_targets",
         "y = R + γⁿ Q_target(s′, argmax Q_online(s′, ·))",
     ),
+    (
+        "DQN interaction and replay",
+        "training/train_dqn",
+        "DQNTrainer.advance",
+        "ε-greedy action, n-step insertion, TD priority update and periodic target sync",
+    ),
+    (
+        "Replay frame ownership",
+        "buffers/replay_buffer",
+        "ReplayBuffer._intern",
+        "Share a frame only after byte equality, retain per-frame reference counts",
+    ),
     ("Dueling Q", "models/q_network", "DuelingQNetwork.forward", "Q = V + A − meanₐ A"),
     (
         "N-step boundaries",
         "buffers/replay_buffer",
         "NStepAccumulator.add",
-        "R = Σ γᵏ rₜ₊ₖ; bootstrap = γⁿ (1 − terminated)",
+        "R = Σ γᵏ rₜ₊ₖ, bootstrap = γⁿ (1 − terminated)",
     ),
     (
         "SumTree priority search",
@@ -60,6 +102,24 @@ FORMULAS = [
         "buffers/replay_buffer",
         "PrioritizedReplayBuffer.sample",
         "wᵢ ∝ (N P(i))⁻ᵝ",
+    ),
+    (
+        "Single-Pass GAE collection",
+        "training/train_onpolicy",
+        "PolicyTrainer.collect",
+        "T policy batches + 1 final bootstrap + timeout rows only",
+    ),
+    (
+        "Timeout values",
+        "training/train_onpolicy",
+        "PolicyTrainer._bootstrap",
+        "V(terminal_obs, aᵉₜ) for truncated and not terminated",
+    ),
+    (
+        "Single-Pass GAE value reuse",
+        "buffers/rollout_buffer",
+        "RolloutBuffer.finish",
+        "V′ₜ ← Vₜ₊₁ inside each episode, keep explicit timeout and tail values",
     ),
     (
         "GAE",
@@ -75,6 +135,12 @@ FORMULAS = [
         "Lπ = −E[min(ρ A, clip(ρ, 1−ε, 1+ε) A)]",
     ),
     (
+        "PPO epochs and auxiliary updates",
+        "agents/ppo",
+        "ppo_update",
+        "L = Lπ + cᵥ Lᵥ − cₕ H, optional separate ICM or RND optimizer",
+    ),
+    (
         "ICM inverse / forward dynamics",
         "models/icm",
         "ICMModule.forward",
@@ -88,16 +154,130 @@ FORMULAS = [
     ),
     ("Grad-CAM", "analysis/saliency", "grad_cam", "Lᵃ = ReLU(Σₖ meanᵢⱼ(∂yᵃ/∂Aᵏᵢⱼ) Aᵏ)"),
     (
+        "RandomShiftAug",
+        "models/augmentation",
+        "RandomShiftAug.forward",
+        "o′[c,y,x] = o[c,clamp(y+u),clamp(x+v)], u,v ∼ Unif{−p,…,p}",
+    ),
+    (
+        "PLR-lite score",
+        "envs/compat",
+        "MultiStageMarioEnv._update_difficulty",
+        "dⱼ ← 0.8 dⱼ + 0.1 (1 − clear + 1 − progress)",
+    ),
+    (
+        "Adaptive stage sampling",
+        "envs/compat",
+        "MultiStageMarioEnv.stage_probabilities",
+        "pⱼ = 0.8 dⱼ / Σ d + 0.2 / K",
+    ),
+    (
+        "RNDModule novelty",
+        "models/rnd",
+        "RNDModule.forward",
+        "rᵢ = mean[(predictor(z′) − sg(target(z′)))²] / 2",
+    ),
+    (
+        "RND observation statistics",
+        "models/rnd",
+        "RNDModule.update_observation_stats",
+        "μ′ = μ + w Δ, σ′² = (1−w)σ² + w σ²_batch + w(1−w)Δ²",
+    ),
+    (
+        "Intrinsic reward scaling",
+        "models/icm",
+        "IntrinsicRewardNormalizer.update",
+        "Gₜ = γ Gₜ₋₁ + rᵢ, reward = rᵢ / √(Var(G) + ε)",
+    ),
+    (
+        "Precision and compilation",
+        "training/acceleration",
+        "configure_acceleration",
+        "deterministic = ¬(amp_bf16 ∨ compile_model)",
+    ),
+    (
+        "Shared memory pixel dispatch",
+        "envs/vec_env",
+        "_publish",
+        "frames[bank, slot] ← observation before ACK",
+    ),
+    (
+        "SharedMemoryVecEnv",
+        "envs/vec_env",
+        "SharedMemoryVecEnv._receive",
+        "view = shared[bank, :, :, :, :], metadata via Pipe",
+    ),
+    (
+        "SHM ownership",
+        "envs/vec_env",
+        "SharedMemoryVecEnv._attach",
+        "3 live batches + 1 scratch batch + 1 terminal batch",
+    ),
+    (
+        "Checkpoint lifecycle",
+        "training/utils",
+        "_run",
+        "latest = policy + training state + environment + RNG + step",
+    ),
+    (
+        "Adaptive environment restore",
+        "envs/compat",
+        "MultiStageMarioEnv.load_state_dict",
+        "replay(seed, actions), then restore d without counting terminal actions twice",
+    ),
+    (
+        "Seeded action decoding",
+        "eval/evaluate",
+        "_select_action",
+        "argmax z or Multinomial(softmax(z), 1) with a per-trial generator",
+    ),
+    (
+        "Executed action in batched evaluation",
+        "eval/evaluate",
+        "_batched_trials",
+        "trial_seed = evaluation seed + trial index, independent of slot",
+    ),
+    (
         "Spawn vector sampler",
         "envs/vec_env",
         "SubprocVecEnv.__init__",
-        "N independent environments; Δsteps = N per vector tick",
+        "N independent environments, Δsteps = N per vector tick",
     ),
     (
         "Auto-reset terminal observation",
         "envs/vec_env",
         "_transition",
         "Vbootstrap = (1−terminated) V(terminal_obs)",
+    ),
+    (
+        "Deadlock profile",
+        "scripts/diagnose_decoding_deadlock",
+        "DecisionTail.summary",
+        "mean π and A-button occupancy over the last 64 decisions",
+    ),
+    (
+        "Paired A-button intervention",
+        "scripts/decoding_probes",
+        "paired_replay",
+        "toggle A once at T−64, compare oₜ₊₁, Δyₜ₊₂ and Δmax x",
+    ),
+    (
+        "Frozen encoder gradient probe",
+        "scripts/decoding_probes",
+        "gradient_probe",
+        "gπ = ∇(Lπ − cₕH), gᵥ = ∇(cᵥLᵥ) before clipping",
+    ),
+    (
+        "End-to-end PPO timing",
+        "scripts/benchmark_optimizations",
+        "timed_iteration",
+        "wall time = collection + GAE + all PPO minibatches, CUDA synchronized",
+    ),
+    (
+        "Aggregate throughput and memory",
+        "scripts/benchmark_optimizations",
+        "aggregate",
+        "rate = Σ decisions / Σ seconds, peak = max allocated MiB after warmup",
     ),
 ]
 
@@ -112,7 +292,9 @@ def formula_map(root):
         "|---|---|---|---|",
     ]
     for label, module, symbol, formula in FORMULAS:
-        rel = Path("src") / (module + ".py")
+        rel = Path(module + ".py")
+        if rel.parts[0] != "scripts":
+            rel = Path("src") / rel
         node = ast.parse((SOURCE / rel).read_text())
         for name in symbol.split("."):
             node = next(n for n in node.body if getattr(n, "name", None) == name)
