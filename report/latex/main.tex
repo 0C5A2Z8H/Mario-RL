@@ -1,0 +1,933 @@
+% !TEX program = xelatex
+% 《具身智能》课程作业四：中文计算机领域期刊体例双栏学术论文
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+% ==============================================================================
+% 字体、中文排版与页面几何配置（参照《计算机学报》/《软件学报》双栏体例）
+% ==============================================================================
+\usepackage[UTF8,heading=true,scheme=plain,fontset=none]{ctex}
+\setCJKmainfont[BoldFont={Noto Sans CJK SC Bold},ItalicFont={Noto Sans CJK SC}]{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Sans Mono CJK SC}
+\setmainfont{Liberation Serif}
+\setsansfont{Noto Sans}
+\setmonofont[Scale=0.84]{Noto Sans Mono}
+
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+\renewcommand{\refname}{\texorpdfstring{参~考~文~献}{参考文献}}
+
+\usepackage[
+  a4paper,
+  left=1.72cm,
+  right=1.72cm,
+  top=2.08cm,
+  bottom=2.02cm,
+  columnsep=0.68cm,
+  headheight=14pt,
+  footskip=22pt
+]{geometry}
+
+\usepackage{indentfirst}
+\usepackage{amsmath,amssymb,amsfonts,bm}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{setspace}
+\usepackage{xurl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=journalblue,citecolor=journalblue,urlcolor=journalblue]{hyperref}
+
+% 允许双栏论文容纳充足图表浮动体并优化版面填充率
+\extrafloats{50}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.86}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.82}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\dblfloatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}
+\setcounter{dbltopnumber}{3}
+
+\definecolor{journalblue}{HTML}{1B4978}
+\definecolor{headergray}{HTML}{4A515C}
+\definecolor{rulegray}{HTML}{9AA3B0}
+\definecolor{boxfill}{HTML}{F4F7FB}
+\definecolor{boxfillalt}{HTML}{FBF6EE}
+\definecolor{boxfillgreen}{HTML}{F1F8F4}
+
+\graphicspath{{report/figures/}{report/figures/code/}{../figures/}{../figures/code/}}
+
+% 正文行距与首行缩进（标准中文双栏论文排版）
+\setstretch{1.15}
+\setlength{\parindent}{2\ccwd}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{2em}
+
+% 章节标题格式（阿拉伯数字分级编号，黑体无衬线，紧凑段前段后间距）
+\titleformat{\section}{\large\bfseries\sffamily\color{black}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\sffamily\color{black}}{\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}{\small\bfseries\sffamily\color{journalblue}}{\thesubsubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{8.5pt plus 2pt minus 1.5pt}{3.5pt}
+\titlespacing*{\subsection}{0pt}{6.5pt plus 1.5pt minus 1pt}{2.2pt}
+\titlespacing*{\subsubsection}{0pt}{4.5pt plus 1pt minus 1pt}{1.5pt}
+
+% 图表题注格式（表题在上、图题在下，黑体标签 + 宋体说明）
+\captionsetup{
+  font=footnotesize,
+  labelfont={bf,sf},
+  textfont={normalfont},
+  labelsep=quad,
+  skip=4pt,
+  justification=justified,
+  singlelinecheck=true
+}
+\captionsetup[table]{position=top,skip=3.5pt}
+\captionsetup[figure]{position=bottom,skip=4pt}
+
+% 页眉页脚（期刊眉题样式）
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\scriptsize\sffamily\color{headergray}《具身智能》课程研究论文：面向《超级马里奥》的深度强化学习控制、死锁诊断与跨关泛化}
+\fancyhead[R]{\scriptsize\sffamily\color{headergray}赵英翔（1120240616）\quad 第~\thepage~页}
+\fancyfoot[C]{}
+\renewcommand{\headrulewidth}{0.45pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\setlist[itemize]{leftmargin=1.65em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.75em,itemsep=1pt,topsep=2pt,parsep=0pt}
+
+% 首页左下角无编号收稿/项目脚注宏
+\newcommand\blfootnote[1]{%
+  \begingroup
+  \renewcommand\thefootnote{}\footnote{#1}%
+  \addtocounter{footnote}{-1}%
+  \endgroup
+}
+
+\begin{document}
+
+% ==============================================================================
+% 首页通栏刊头、中英文题名、作者单位、摘要与关键词（《计算机学报》/《软件学报》体例）
+% ==============================================================================
+\twocolumn[{
+\begin{@twocolumnfalse}
+  \noindent{\scriptsize\sffamily\color{headergray}
+    北京理工大学《具身智能》课程学术论文（作业四） \hfill 深度强化学习与视觉运动控制专题 \hfill 2026 年 12 月}
+  \vspace{2pt}
+  \hrule height 1.15pt
+  \vspace{1.3pt}
+  \hrule height 0.35pt
+  \vspace{9pt}
+
+  \begin{center}
+    {\LARGE\bfseries\sffamily 从像素观测到离散按键控制：面向《超级马里奥》的深度强化学习\\[3pt]
+    算法对比、部分可观测死锁诊断与跨关泛化研究}\\[7pt]
+    {\normalsize\bfseries 赵英翔}\\[2.5pt]
+    {\footnotesize （北京理工大学~特立书院~特立2453班~/~机器人工程（李泽湘双创特色班），北京~100081）}
+  \end{center}
+
+  \vspace{3pt}
+  \begin{quote}
+    \footnotesize\setstretch{1.14}\setlength{\parindent}{0pt}
+    \textbf{\sffamily 摘\quad 要：}针对高维像素输入下横版平台动作游戏的延迟信用分配、部分可观测状态混叠与跨关卡泛化难题，本文在统一的单命《超级马里奥兄弟》（\emph{Super Mario Bros.}）七动作仿真基准上，从零构建了离策略价值学习（Vanilla DQN、Double DQN、Rainbow-lite）与同策略演员-评论家（A2C、PPO）两大深度强化学习体系，并结合内在好奇心模块（ICM、RND）与残差卷积骨干（IMPALA-ResNet）完成了 26 组正式训练实验（累计 130.461 GPU 小时）。在 World 1-1 随机开局（Eval-Noop）评测中，Rainbow-lite 取得最高的 $96.67\%\pm 5.77\%$ 通关率与最短的 $265.67\pm 2.64$ 步通关耗时，而 PPO 以 $1.88\pm 0.01$~h/seed 的训练速度（较 Rainbow-lite 快 $6.42$ 倍）达到 $85.00\%\pm 18.03\%$ 通关率，并在 Sticky 动作滞后噪声下保持最优鲁棒性（$53.33\%\pm 7.64\%$）。进一步对冻结权重开展 840 回合配对解码与 96 组反事实按键干预发现：仅将部署解码由随机采样改为贪心 $\arg\max$，PPO 在随机开局下的通关率即从 $85.00\%$（$51/60$）骤降至 $3.33\%$（$2/60$），卡死率升至 $96.67\%$；在 74 局长按跳跃键卡死轨迹中，单步松开 A 键后两侧的 $4\times 84\times 84$ 帧堆叠观测逐字节完全相同，但下一跳高度全部高出 $14$~px，从因果层面证实了 NES 跳跃锁存器引发的部分可观测感知混叠。在 8 训练关至 4 未见关零样本迁移中，IMPALA-ResNet 将未见关平均推进度由 NatureCNN 的 $16.72\%$ 提升至 $23.78\%$（相对提升 $42.22\%$）；在零外在奖励下，纯 ICM 好奇心驱动智能体平均推进至 $1042.62$~px（达稀疏基线的 $11.93$ 倍）。最后，在 RTX 6000D 上通过单次前向 GAE、POSIX 共享内存零拷贝与 BF16 混合精度优化，两类骨干训练吞吐分别提升 $13.69\%$ 与 $15.44\%$，IMPALA 峰值显存下降 $37.91\%$。\\[3pt]
+    \textbf{\sffamily 关键词：}深度强化学习；近端策略优化；优先经验回放；部分可观测马尔可夫决策过程；内在动机；跨关泛化\\[2pt]
+    \textbf{\sffamily 中图法分类号：}TP181 \qquad\qquad \textbf{\sffamily 文献标识码：}A
+  \end{quote}
+
+  \vspace{3pt}
+  \begin{center}
+    {\normalsize\bfseries From Pixels to Controller Buttons: Algorithmic Benchmarking, POMDP Deadlock Diagnosis,\\[1.5pt]
+    and Cross-Stage Generalization of Deep Reinforcement Learning in \emph{Super Mario Bros.}}\\[3.5pt]
+    {\footnotesize\bfseries ZHAO Ying-Xiang}\\[1.5pt]
+    {\scriptsize (Teli Honors College, Class 2453, Robotics Engineering, Beijing Institute of Technology, Beijing 100081, China)}
+  \end{center}
+
+  \vspace{1pt}
+  \begin{quote}
+    \scriptsize\setstretch{1.10}\setlength{\parindent}{0pt}
+    \textbf{Abstract:} Addressing delayed credit assignment, perceptual aliasing, and zero-shot stage transfer in pixel-based platformer control, we implement value-based (Vanilla DQN, Double DQN, Rainbow-lite) and on-policy actor-critic (A2C, PPO) deep reinforcement learning lineages from scratch in single-life \emph{Super Mario Bros.}, conducting 26 formal runs totaling 130.461 GPU-hours. On World 1-1 under random no-op starts, Rainbow-lite achieves a $96.67\%$ clear rate in $265.67$ steps, whereas PPO trains $6.42\times$ faster ($1.88$~h/seed) with an $85.00\%$ clear rate and leads under sticky-action perturbations ($53.33\%$). Through an 840-episode paired decoding audit and 96 counterfactual A-button interventions on frozen checkpoints, we show that switching PPO from stochastic sampling to greedy decoding collapses random-start clear rate from $85.00\%$ to $3.33\%$ ($96.67\%$ stuck): releasing the jump button for one step yields byte-identical $4\times 84\times 84$ observations across $74/74$ held-A trajectories yet produces $+14$~px higher subsequent jumps, providing direct causal evidence of POMDP state aliasing. Across 8 training and 4 held-out stages, IMPALA-ResNet lifts zero-shot stage progress by $42.22\%$ relative ($16.72\%\to 23.78\%$), while pure ICM curiosity ($r^{\mathrm{ext}}=0$) expands exploration range by $11.93\times$ over sparse-reward PPO. Systems optimizations on an RTX 6000D further boost end-to-end PPO throughput by up to $15.44\%$ and cut peak VRAM by $37.91\%$.\\[2pt]
+    \textbf{Key words:} deep reinforcement learning; proximal policy optimization (PPO); Rainbow DQN; partially observable Markov decision process (POMDP); intrinsic curiosity; generalization
+  \end{quote}
+
+  \vspace{4pt}
+  \hrule height 0.55pt
+  \vspace{8pt}
+\end{@twocolumnfalse}
+}]
+\thispagestyle{plain}
+
+% ==============================================================================
+% 第 1 节：引言
+% ==============================================================================
+\section{\texorpdfstring{引\quad 言}{引言}}
+\label{sec:intro}
+\blfootnote{收稿日期：2026-12-21。项目属性：北京理工大学《具身智能》课程作业四（强化学习实现控制或操作任务，选题二：超级马里奥）。作者简介：赵英翔（学号：1120240616），特立2453班，机器人工程（李泽湘双创特色班）。实验平台：单张 NVIDIA RTX 6000D GPU（CUDA 13.0，PyTorch 2.10.0+cu130）、32 路并行 \texttt{nes-py} 8.2.1 仿真器，累计正式训练 130.461 GPU 小时。}
+
+从原始高维视觉像素直接学习连续时序控制策略，是深度强化学习（Deep Reinforcement Learning, DRL）与具身智能决策的核心研究问题之一\cite{mnih2015human,schulman2017proximal}。相较于状态全可观测且动力学平滑的低维连续控制基准（如倒立摆 CartPole），红白机（NES）平台动作游戏《超级马里奥兄弟》（\emph{Super Mario Bros.}）\cite{kauten2018super,pytorch2023mario}在同一离散控制接口下同时耦合了四项典型挑战：（1）\textbf{长程延迟信用分配}，智能体需在数百个决策步内精确协调助跑速度、起跳点与滞空时长才能跨越沟壑并触碰终点旗杆；（2）\textbf{部分可观测状态混叠（Perceptual Aliasing）}，模拟器底层维护着画面不可见的按键边沿锁存器（只有先松开跳跃键 A 才能触发下一次起跳），有限帧灰度堆叠难以完备刻画控制器历史；（3）\textbf{确定性仿真下的轨迹背板过拟合}，固定初始种子易使策略退化为开环时刻表，一旦遭遇开局相位偏移或执行器滞后（Sticky Actions\cite{machado2018revisiting}）便迅速崩溃；（4）\textbf{稀疏反馈下的探索停滞与跨关卡视觉分布偏移}。
+
+现有入门教程通常仅调用高层封装库在单一关卡和固定开局下展示训练回报曲线，既难以拆解底层数据结构（如多步边界截断、共享帧回放池、双掩码广义优势估计）与数学公式的一一对应关系，也容易掩盖估值高估、共享编码器梯度冲突以及部署期贪心解码死锁等关键机理。为此，本文在不依赖黑盒强化学习框架的前提下，基于纯 PyTorch 从零构建了一套模块化、可精确断点恢复的并行强化学习系统，对价值学习与策略梯度两条技术路线展开了严格受控实验。
+
+本文的主要工作与实验贡献总结如下：
+\begin{enumerate}
+  \item \textbf{双谱系完整实现与多协议基准评测}：在统一七动作单命环境与三种评测协议（Deterministic、Noop、Sticky）下，完整实现了 Vanilla DQN、Double DQN\cite{vanhasselt2016deep}、Rainbow-lite（集成 Dueling\cite{wang2016dueling}、N-step 与 SumTree 优先经验回放\cite{schaul2016prioritized,hessel2018rainbow}）、同步 A2C\cite{mnih2016asynchronous}、PPO\cite{schulman2017proximal}、内在好奇心模块（ICM\cite{pathak2017curiosity} 与 RND\cite{burda2019exploration}）以及残差视觉骨干 IMPALA-ResNet\cite{espeholt2018impala}。26 组正式训练任务（4 种主算法 $\times 3$ 种子 $+$ 6 项诊断消融 $\times 2$ 种子 $+$ 2 种多关骨干 $\times 1$ 种子）完整覆盖单关效率对比、消融归因与 $8+4$ 跨关零样本测试。
+  \item \textbf{部署解码死锁的因果干预诊断}：通过 840 回合冻结权重配对评测发现，单关 PPO 在随机开局下由采样解码切换为贪心解码时通关率从 $85.00\%$ 暴跌至 $3.33\%$（$58/60$ 局卡死）。本文设计了 96 组开环配对按键翻转实验，证明在 74 局长按 A 键卡死轨迹中，短暂松键 1 步后两条分支的 $4\times 84\times 84$ 观测逐像素全等，但下一跳高度恒定相差 $+14$~px，直接验证了 POMDP 按键锁存混叠机制。
+  \item \textbf{估值偏差、梯度失衡与内在探索定量剖析}：在统一折扣蒙特卡洛（MC）量纲下量化了 Q 值高估从 $+32.06$（Vanilla DQN）经 $+20.15$（Double DQN）收敛至 $+0.38$（Rainbow-lite）的校准路径；利用冻结批次偏导探针揭示 A2C 共享编码器中加权价值梯度达策略梯度的 $398.6\times\sim 571.9\times$ 且余弦为负；验证了零外在奖励下纯 ICM 将探索距离拓展 $11.93$ 倍。
+  \item \textbf{并行训练系统优化与工程可复现保障}：在 RTX 6000D 上实现单次前向 GAE 价值移位复用、CUDA 稀疏超时特征补齐（消除 TF32 内核切换导致的浮点归约漂移，误差控制在 $10^{-6}$ 内）、POSIX 共享内存零拷贝向量环境与 BF16 自动混合精度，经 128 次正反序稳态计时验证最高加速 $1.155\times$、显存降低 $37.91\%$；全仓通过 133 项单元测试，49 个核心符号均建立抽象语法树（AST）级行号索引。
+\end{enumerate}
+
+本文后续章节严格对齐课程考核的四项维度展开：第~\ref{sec:theory} 节（对应算法原理与知识点，权重 $35\%$）推导 POMDP 建模、价值学习演进、策略梯度与双掩码 GAE、好奇心及泛化理论；第~\ref{sec:implementation} 节（对应代码功能分析与算法截图，权重 $25\%$）剖析系统架构、AST 源码映射与核心程序截图；第~\ref{sec:diagnostics} 节（对应中间调试、诊断与消融，权重 $25\%$）报告六项因果诊断、消融实验与系统性能基准；第~\ref{sec:results} 节（对应最终效果展示与自我评估，权重 $15\%$）呈现主实验对比、跨关泛化、决策可解释性及局限性自评。
+
+% ==============================================================================
+% 第 2 节：强化学习问题建模与算法演进理论（35%）
+% ==============================================================================
+\section{强化学习问题建模与算法演进理论}
+\label{sec:theory}
+
+\subsection{部分可观测决策过程、动作空间与四类奖励建模}
+\label{subsec:mdp}
+
+设 NES 模拟器的底层完整状态为 $s_t \in \mathcal{S}$，其中既包含屏幕像素，也包含 CPU 寄存器、敌人计时器以及跳跃键边沿锁存位等隐变量。将每次持续至多 $k \le 4$ 个原始帧的重复手柄输入合并为一个高层决策步，可构成折扣部分可观测马尔可夫决策过程（POMDP）$(\mathcal{S}, \mathcal{O}, \mathcal{A}, P, \Omega, r, \gamma)$。智能体在决策时刻 $t$ 无法直接读取 RAM 状态 $s_t$，仅观测到堆叠灰度图像张量：
+\begin{equation}
+  o_t = \big[g_{t-3},\, g_{t-2},\, g_{t-1},\, g_t\big] \in \{0, 1, \dots, 255\}^{4\times 84\times 84},
+  \label{eq:obs_stack}
+\end{equation}
+其中单帧 $g_t$ 由本次跳帧末尾两幅真实产生的 RGB 帧逐通道取最大值 $\max(I_{t,k-1}, I_{t,k})$（消除 NES 精灵交替闪烁伪影）后再经灰度化与双线性降采样得到；回合初帧复制 4 次填满队列。策略 $\pi_\theta(a_t \mid o_t)$ 在如表~\ref{tab:actions} 所示的 $|\mathcal{A}|=7$ 个离散复合按键动作上输出概率分布，优化目标为最大化期望折扣累积回报：
+\begin{equation}
+  J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=0}^{T-1} \gamma^t r_t\right], \qquad \gamma = 0.99.
+  \label{eq:rl_objective}
+\end{equation}
+由于 4 帧像素差分虽可近似推断马里奥的瞬时平动速度，却无法唯一还原“上一决策周期是否曾松开跳跃键 A”，映射 $\Omega: \mathcal{S}\to\mathcal{O}$ 并非单射。下文沿用强化学习惯例将价值记作 $V(o_t)$ 与 $Q(o_t, a_t)$，其本质均为基于有限观测历史的近似估计。
+
+\begin{table}[!t]
+  \centering
+  \scriptsize
+  \caption{七离散控制器动作空间（\texttt{SIMPLE\_MOVEMENT}）定义}
+  \label{tab:actions}
+  \setlength{\tabcolsep}{4.2pt}
+  \begin{tabular}{c c c c c c c c}
+    \toprule
+    \textbf{动作索引} & $0$ & $1$ & $2$ & $3$ & $4$ & $5$ & $6$ \\
+    \midrule
+    \textbf{手柄输入} & \texttt{NOOP} & 右 & 右+A & 右+B & 右+A+B & A & 左 \\
+    \textbf{控制语义} & 空操作 & 行走 & 右跳 & 加速跑 & 冲刺高跳 & 原地跳 & 回撤 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{双类回合边界与三项评测协议。}本文强制采用单命（Single-Life）设定：一旦坠崖、触敌损失生命或触碰终点旗杆（\texttt{flag\_get}），记任务真实终止 $d_t = 1$（\texttt{terminated}），后续状态真实价值恒为零；若连续未刷新最大横坐标达到预算上限（训练 250 决策步、评测 500 决策步，底层按 $\times 4$ 原始帧计数），记超时卡死截断 $u_t = 1$（\texttt{truncated}），此时物理过程并未终结，必须保留自动重置前的真实末帧 $o_{t+1}^{\mathrm{real}}$（存于 \texttt{terminal\_observation}）执行价值自举。为全面检验泛化与抗干扰能力，参照 Machado 等\cite{machado2018revisiting}定义三种测试协议：（1）\textbf{Eval-Deterministic}：固定初态且无执行噪声；（2）\textbf{Eval-Noop}：重置后均匀随机执行 $n_0 \sim \mathrm{Unif}\{0,\dots,30\}$ 个原始 \texttt{NOOP} 帧以打乱敌人相位；（3）\textbf{Eval-Sticky}：在 Noop 基础上，每个决策步以概率 $p_{\mathrm{sticky}}=0.15$ 强制执行上一实际动作 $a_t^{\mathrm{exec}} = a_{t-1}^{\mathrm{exec}}$，否则执行请求动作 $a_t$。
+
+\textbf{四类外在奖励函数设计。}记单决策步横向有效位移为 $\Delta x_t$（剔除 $|\Delta x|>40$~px 的过场突变），游戏倒计时减少量为 $c_t = \max(0, \mathrm{time}_{t-1}-\mathrm{time}_t)$，得分增量为 $q_t = \max(0, \Delta\mathrm{score}_t)$，碰旗与死亡指示变量分别为 $F_t, D_t \in \{0,1\}$。代码中实现了四种外在回报模式：
+\begin{align}
+  r_t^{\mathrm{raw}} &= \sum_{j=1}^{k} \mathrm{clip}\!\left(\Delta x_{t,j} - c_{t,j} - 15 D_{t,j},\, -15,\, 15\right), \label{eq:rew_raw}\\
+  r_t^{\mathrm{shaped}} &= \mathrm{clip}\!\Big(\tfrac{1}{10}(\Delta x_t - 0.1 c_t + 50 F_t \nonumber\\[-2pt]
+  &\qquad\quad - 15 D_t + 0.02 q_t),\, -5,\, 10\Big), \label{eq:rew_shaped}\\
+  r_t^{\mathrm{sparse}} &= 5.0 F_t - 1.5 D_t, \qquad r_t^{\mathrm{pure}} = 0. \label{eq:rew_sparse}
+\end{align}
+由 Ng 等\cite{ng1999policy}的势函数塑形理论可知，仅当附加项形如 $\gamma\Phi(s')-\Phi(s)$ 时最优策略严格不变；式~\eqref{eq:rew_shaped} 压缩了时钟惩罚与数值量纲（缩小约 10 倍以降低价值回归方差），并引入终点奖金 $50 F_t$ 与得分项 $0.02 q_t$，改变了局部风险偏好。因此，不同奖励模式不可直接比较训练回报，所有实验均同步记录客观统一的原始回报 $R^{\mathrm{raw}} = \sum_t r_t^{\mathrm{raw}}$、通关率与关卡推进百分比 $\mathrm{ clip}(100 \max_t x_t / X_{\mathrm{stage}}, 0, 100)$（World 1-1 终点标定为 $X_{1\text{-}1}=3161$~px）。
+
+\subsection{离策略价值学习谱系：从最大化偏差到 Rainbow-lite}
+\label{subsec:value_rl}
+
+\textbf{Vanilla DQN 与最大化偏差证明。}深度 Q 网络\cite{mnih2015human}使用参数为 $\theta$ 的在线卷积网络逼近最优动作价值函数 $Q^*(o,a)$，并借助周期同步的滞后目标网络 $\bar{\theta}$ 构造一步时序差分（TD）回归目标：
+\begin{equation}
+  y_t^{\mathrm{DQN}} = r_t + \gamma (1 - d_t) \max_{a'\in\mathcal{A}} Q_{\bar{\theta}}(o_{t+1}, a').
+  \label{eq:dqn_target}
+\end{equation}
+设目标网络对各动作的估计含有零均值独立噪声 $\widehat{Q}(o',a) = Q^*(o',a) + \epsilon_a$（$\mathbb{E}[\epsilon_a]=0$）。由于逐点最大值算子 $f(\bm{q}) = \max_a q_a$ 是凸函数，由 Jensen 不等式立得：
+\begin{equation}
+  \mathbb{E}\!\left[\max_{a\in\mathcal{A}} \widehat{Q}(o',a)\right] \ge \max_{a\in\mathcal{A}} \mathbb{E}\!\left[\widehat{Q}(o',a)\right] = \max_{a\in\mathcal{A}} Q^*(o',a).
+  \label{eq:jensen_bias}
+\end{equation}
+当候选动作较多且真实价值接近时，偶然产生正误差的动作会被 $\max$ 算子系统性选中，误差经贝尔曼自举沿轨迹反向传播并持续放大，造成严重的 Q 值高估。
+
+\textbf{Double DQN 选评解耦。}van Hasselt 等\cite{vanhasselt2016deep}将动作选择与价值评估拆分为两套参数：先由在线网络 $\theta$ 选出贪心动作 $a^* = \arg\max_{a'\in\mathcal{A}} Q_\theta(o_{t+1}, a')$，再由目标网络 $\bar{\theta}$ 评估该动作的价值：
+\begin{equation}
+  y_t^{\mathrm{DDQN}} = r_t + \gamma (1 - d_t)\, Q_{\bar{\theta}}\!\left(o_{t+1},\, \arg\max_{a'\in\mathcal{A}} Q_\theta(o_{t+1}, a')\right).
+  \label{eq:ddqn_target}
+\end{equation}
+由于选择噪声与评估噪声不再绑定于同一次求最大值运算，正偏置显著减弱；但因 $\bar{\theta}$ 仍周期性复制自 $\theta$，两者误差并非完全统计独立，残余偏差需在实验第~\ref{subsec:q_bias} 节中利用经验折扣回报直接测定。
+
+\textbf{Rainbow-lite 三组件协同机制。}在 Double DQN 基础上，本文引入三项可独立消融的结构与采样改进\cite{hessel2018rainbow}（未引入 C51 分布建模与 NoisyNet，故称 Rainbow-lite）：
+\begin{enumerate}
+  \item \textbf{Dueling 双流可辨识分解}\cite{wang2016dueling}：在许多平台移动帧中，状态本身的安全性与具体微调动作相对解耦。将特征向量映射为状态价值流 $V_\theta(o)$ 与动作优势流 $A_\theta(o,a)$，并强制减去动作维均值以消除常数平移不可辨识性：
+  \begin{equation}
+    Q_\theta(o, a) = V_\theta(o) + \left(A_\theta(o, a) - \frac{1}{|\mathcal{A}|}\sum_{b\in\mathcal{A}} A_\theta(o, b)\right).
+    \label{eq:dueling}
+  \end{equation}
+  \item \textbf{截断感知的 $n$-step 多步自举}：各并行环境独立维护步长 $n=3$ 的滑动窗口；若窗口内发生终止或截断，则以实际步数 $m \le n$ 排空尾部队列，构造多步 Double 目标：
+  \begin{equation}
+    \begin{aligned}
+      y_t^{(m)} &= \sum_{j=0}^{m-1} \gamma^j r_{t+j} \\[-2pt]
+      &\quad + \gamma^m (1 - d_{t+m-1}) Q_{\bar{\theta}}(o_{t+m}^{\mathrm{real}}, a^*_{t+m}),
+    \end{aligned}
+    \label{eq:nstep_target}
+  \end{equation}
+  使跨越沟壑或触旗的远端奖惩以 $n$ 倍步幅快速回传至起跳点，同时在超时截断（$u=1, d=0$）处保留从真实末帧 $o_{t+m}^{\mathrm{real}}$ 的价值引导。
+  \item \textbf{基于 SumTree 的优先经验回放（PER）}\cite{schaul2016prioritized}：以 TD 误差幅值定义样本优先级 $p_i = (|\delta_i| + \epsilon)^\alpha$（$\alpha=0.6, \epsilon=10^{-5}$），采样概率为 $P(i) = p_i / \sum_j p_j$。利用完全二叉树 SumTree 同时维护子树权重和与最小正优先级，在 $O(\log N)$ 时间内完成分层前缀区间抽样，并通过全局最大权重归一化修正非均匀抽样引入的梯度偏置（$\beta$ 由 $0.4$ 线性退火至 $1.0$）：
+  \begin{equation}
+    w_i = \frac{\big(N \cdot P(i)\big)^{-\beta}}{\max_j \big(N \cdot P(j)\big)^{-\beta}} = \left(\frac{p_i}{\min_{j: p_j>0} p_j}\right)^{-\beta},
+    \label{eq:per_is}
+  \end{equation}
+  最终最小化加权 Huber（Smooth-$L_1$）损失 $\mathcal{L}_Q(\theta) = \mathbb{E}_{i\sim P}\big[w_i \cdot \mathrm{Huber}(Q_\theta(o_i, a_i) - y_i^{(m)})\big]$。
+\end{enumerate}
+
+\subsection{同策略 Actor-Critic 谱系：双掩码 GAE、A2C 与 PPO}
+\label{subsec:policy_rl}
+
+\textbf{策略梯度定理与零期望基线。}直接参数化分类策略 $\pi_\theta(a\mid o) = \mathrm{Softmax}(z_\theta(o))_a$。对轨迹对数似然求导后，环境初始分布与状态转移概率均不含 $\theta$，且由于 $\sum_a \pi_\theta(a\mid o)\nabla_\theta \log \pi_\theta(a\mid o) = \nabla_\theta \sum_a \pi_\theta(a\mid o) = \bm{0}$，任意仅依赖当前观测的基线函数 $V(o_t)$ 不改变梯度期望但能大幅降低方差。由此得到策略梯度定理\cite{sutton1999policy}：
+\begin{equation}
+  \nabla_\theta J(\theta) = \mathbb{E}_{\pi_\theta}\!\left[\sum_{t=0}^{T-1} \nabla_\theta \log \pi_\theta(a_t \mid o_t)\, A^{\pi_\theta}(o_t, a_t)\right],
+  \label{eq:pg_theorem}
+\end{equation}
+其中优势函数 $A^\pi(o_t,a_t) = Q^\pi(o_t,a_t) - V^\pi(o_t)$ 衡量动作 $a_t$ 相对于平均水平的优劣。
+
+\textbf{区分两类边界的广义优势估计（GAE）。}在并行向量化采样中，必须严格解耦任务终止掩码 $b_t = 1 - d_t$ 与优势迹延续掩码 $m_t = 1 - \mathbb{I}[d_t \lor u_t]$：当回合因卡死超时被截断（$u_t=1, d_t=0$）时，当前步仍需自举真实末帧价值（$b_t=1$），但下一时刻缓冲槽中已是新回合初帧，故必须切断 $\lambda$ 递推迹（$m_t=0$）。由此定义双掩码 GAE($\gamma, \lambda$)\cite{schulman2016high}（实验取 $\gamma=0.99, \lambda=0.95$）：
+\begin{align}
+  \delta_t &= r_t + \gamma b_t V_\theta(o_{t+1}^{\mathrm{real}}) - V_\theta(o_t), \label{eq:gae_delta}\\
+  \hat{A}_t &= \delta_t + \gamma \lambda m_t \hat{A}_{t+1} = \sum_{l=0}^{T-1-t} (\gamma\lambda)^l \!\left(\prod_{j=0}^{l-1} m_{t+j}\right)\! \delta_{t+l}, \label{eq:gae_sum}
+\end{align}
+并以 $\hat{R}_t = \hat{A}_t + V_\theta(o_t)$ 作为价值网络 $V_\theta$ 的回归目标。
+
+\textbf{同步 A2C 与近端策略优化（PPO）。}同步优势演员-评论家（A2C）\cite{mnih2016asynchronous}在 $N=32$ 个并行环境中采集 $T=64$ 步后，使用批标准化优势 $\tilde{A}_t = (\hat{A}_t - \mu_{\hat{A}})/(\sigma_{\hat{A}}+10^{-8})$ 执行单次全批量梯度更新：
+\begin{equation}
+  \begin{aligned}
+    \mathcal{L}_{\mathrm{A2C}}(\theta) &= -\mathbb{E}_t\!\left[\log \pi_\theta(a_t\mid o_t)\tilde{A}_t\right] \\
+    &\quad + \tfrac{c_v}{2}\mathbb{E}_t\!\left[(V_\theta-\hat{R}_t)^2\right] - c_H \mathbb{E}_t\!\left[\mathcal{H}(\pi_\theta)\right],
+  \end{aligned}
+  \label{eq:a2c_loss}
+\end{equation}
+其中 $c_v=0.5, c_H=0.01$。然而单次更新对样本利用率极低，且当价值拟合残差较大时，共享卷积编码器易被价值回归梯度主导。PPO\cite{schulman2017proximal} 将单批采样扩展至 $32\times 128 = 4096$ 步，冻结行为策略对数概率 $\log \pi_{\theta_{\mathrm{old}}}$ 与旧价值估计 $V_{\mathrm{old}}$，划分为 8 个小批次重复迭代 $K=4$ 轮（共 32 次梯度步）。记重要性采样概率比 $\rho_t(\theta) = \exp(\log \pi_\theta(a_t\mid o_t) - \log \pi_{\theta_{\mathrm{old}}}(a_t\mid o_t))$，裁剪阈值 $\varepsilon = 0.15$，PPO 构造悲观替代策略损失与价值双裁剪损失：
+\begin{align}
+  \mathcal{L}_\pi^{\mathrm{CLIP}}(\theta) &= -\mathbb{E}_t\!\left[\min\!\Big(\rho_t\tilde{A}_t,\, \mathrm{clip}(\rho_t, 1-\varepsilon, 1+\varepsilon)\tilde{A}_t\Big)\right], \label{eq:ppo_clip}\\
+  \mathcal{L}_V^{\mathrm{CLIP}}(\theta) &= \frac{1}{2}\mathbb{E}_t\!\left[\max\!\Big((V_\theta-\hat{R}_t)^2,\, (V_{\mathrm{clip}}-\hat{R}_t)^2\Big)\right], \label{eq:ppo_vclip}
+\end{align}
+其中 $V_{\mathrm{clip}}(o_t) = V_{\mathrm{old}}(o_t) + \mathrm{clip}(V_\theta(o_t)-V_{\mathrm{old}}(o_t), -\varepsilon, \varepsilon)$，总目标为 $\mathcal{L}_{\mathrm{PPO}} = \mathcal{L}_\pi^{\mathrm{CLIP}} + c_v \mathcal{L}_V^{\mathrm{CLIP}} - c_H \mathbb{E}[\mathcal{H}(\pi_\theta)]$。训练全程监控无偏非负近似散度 $\widehat{\mathrm{KL}} = \mathbb{E}[(\rho_t - 1) - \log \rho_t]$、裁剪触发比例以及解释方差 $\mathrm{EV} = 1 - \mathrm{Var}(\hat{R}-V_{\mathrm{old}})/\mathrm{Var}(\hat{R})$。
+
+\subsection{自监督内在好奇心、残差表征与抗混叠扩展}
+\label{subsec:curiosity_gen}
+
+\textbf{ICM 与 RND 内在探索机制。}当外在反馈极度稀疏甚至恒为零（$r_t^{\mathrm{ext}}=0$）时，本文通过自监督预测误差构造内在奖励 $r_t^{\mathrm{int}}$。内在好奇心模块（ICM）\cite{pathak2017curiosity}利用独立轻量编码器提取紧凑特征 $z_t = \phi(o_t) \in \mathbb{R}^{288}$：逆动力学模型 $g_\psi(z_t, z_{t+1})$ 预测转移间的离散动作并最小化交叉熵 $\mathcal{L}_I = -\log g_\psi(a_t \mid z_t, z_{t+1})$，迫使特征空间过滤与智能体控制无关的背景噪声；前向动力学模型 $f_\omega(z_t, \mathrm{onehot}(a_t))$ 预测后继特征，并对目标特征施加梯度阻断（stop-gradient，$\mathrm{sg}[\cdot]$）以防特征坍缩为零常数：
+\begin{equation}
+  \begin{aligned}
+    e_t^F &= \tfrac{1}{2}\big\Vert f_\omega(z_t, a_t) - \mathrm{sg}[z_{t+1}]\big\Vert_2^2, \\
+    \mathcal{L}_{\mathrm{ICM}} &= (1-\beta)\mathbb{E}[\mathcal{L}_I] + \beta\mathbb{E}[e_t^F],
+  \end{aligned}
+  \label{eq:icm}
+\end{equation}
+其中 $\beta=0.2$，即时好奇心奖励为 $r_t^{\mathrm{int}} = \eta e_t^F$。作为对照扩展，随机网络蒸馏（RND）\cite{burda2019exploration}提取后继观测最新灰度帧 $x'$，以在线运行像素均值与方差标准化为 $z' = \mathrm{clip}((x'-\mu)/\sqrt{\sigma^2+10^{-8}}, -5, 5)$，令可训练预测器 $g_\omega$ 拟合冻结的随机初始化目标网络 $f_{\mathrm{target}}$（输出维度 $D=128$），以蒸馏均方误差 $r_t^{\mathrm{int}} = \frac{1}{2D}\Vert g_\omega(z') - \mathrm{sg}[f_{\mathrm{target}}(z')]\Vert_2^2$ 度量状态访问新颖度。两类模块均维护环境槽位级折扣内在回报 $G_t^{\mathrm{int}} = \gamma G_{t-1}^{\mathrm{int}} + r_t^{\mathrm{int}}$，除以跨槽位并行 Welford 运行标准差实现量纲自适应缩放：$r_t^{\mathrm{total}} = r_t^{\mathrm{ext}} + \alpha_{\mathrm{int}} \cdot r_t^{\mathrm{int}} / \sqrt{\mathrm{Var}(G^{\mathrm{int}})+10^{-8}}$。
+
+\textbf{空间残差骨干、动作记忆与数据/关卡增强。}传统 NatureCNN\cite{mnih2015human} 通过三层大步幅卷积（$8\times 8/s4 \to 4\times 4/s2 \to 3\times 3/s1$）将 $84\times 84$ 压缩为 $64\times 7\times 7$；而多关泛化采用的 IMPALA-ResNet\cite{espeholt2018impala} 由三组 $\text{Conv}3\times 3 + \text{MaxPool}(s2) + 2\times\text{ResidualBlock}(x+\mathcal{F}(x))$ 构成（共 15 层卷积，通道 $16\to 32\to 32$），在投影前保留更精细的 $32\times 11\times 11$ 空间特征网格，有利于定位跨关卡的小尺寸踏板与移动浮桥。针对第~\ref{subsec:mdp} 节指出的跳跃锁存部分可观测混叠，v2 扩展进一步设计了三项受控机制：（1）\textbf{上一实际动作条件化（PrevAction）}，将隐层拼接为 $h_t = [\phi(o_t), \mathrm{onehot}(a_{t-1}^{\mathrm{exec}})] \in \mathbb{R}^{519}$（回合重置哨兵 $-1$ 映射为全零向量 $\bm{0}_7$，与 \texttt{NOOP} 动作 $0$ 严格区分）；（2）\textbf{采样期一致性随机平移增强}（RAD/DrQ\cite{laskin2020reinforcement,kostrikov2021image}，$\pm 4$~px 边界钳位，仅在采集阶段变换一次以免破坏 PPO 重要性比率 $\rho_t=1$ 的初值）；（3）\textbf{轻量优先关卡重放（PLR-lite）}\cite{jiang2021prioritized}，按单关未通关率与剩余距离指数移动平均更新训练关难度 $d_j \leftarrow 0.8 d_j + 0.1\big((1-F) + (1-p)\big)$，并以混合分布 $P(j) = 0.8 d_j/\sum_k d_k + 0.2/K$ 在 $K=8$ 个已见训练关内自适应倾斜采样预算（绝不触碰 4 个留出未见关）。
+
+% ==============================================================================
+% 第 3 节：模块化软件架构与核心算法源码剖析（25%）
+% ==============================================================================
+\section{模块化软件架构与核心算法源码剖析}
+\label{sec:implementation}
+
+\subsection{端到端分层解耦架构与数据生命周期}
+\label{subsec:arch}
+
+\begin{figure*}[!t]
+  \centering
+  \begin{tikzpicture}[
+    font=\scriptsize\sffamily,
+    node distance=0.38cm and 0.40cm,
+    box/.style={draw=journalblue!75, rounded corners=2.5pt, line width=0.55pt, align=center, inner sep=4pt, minimum height=0.84cm},
+    envbox/.style={box, fill=boxfill},
+    offbox/.style={box, fill=boxfillalt},
+    onbox/.style={box, fill=boxfillgreen},
+    outbox/.style={box, fill=gray!11},
+    arr/.style={-{Stealth[length=2.0mm,width=1.4mm]}, line width=0.6pt, color=journalblue!85}
+  ]
+    \node[envbox, minimum width=2.36cm] (nes) {\textbf{NES 单命仿真核心}\\\texttt{SingleLife / Stuck}};
+    \node[envbox, right=of nes, minimum width=2.68cm] (wrap) {\textbf{跳帧池化与四模式奖励}\\\texttt{SkipFrame / MarioReward}};
+    \node[envbox, right=of wrap, minimum width=2.56cm] (vec) {\textbf{32 路并行向量环境}\\\texttt{Dummy / Subproc / SHM}};
+
+    \node[offbox, above right=0.14cm and 0.56cm of vec, minimum width=2.96cm] (nstep) {\textbf{离策略多步与共享帧池}\\\texttt{NStepAccumulator + CRC32}};
+    \node[offbox, right=of nstep, minimum width=2.94cm] (per) {\textbf{SumTree 分层抽样与 Q 更新}\\\texttt{PER + Double/Dueling DQN}};
+
+    \node[onbox, below right=0.14cm and 0.56cm of vec, minimum width=2.96cm] (roll) {\textbf{单次前向采样与好奇心}\\\texttt{Rollout + ICM/RND + Welford}};
+    \node[onbox, right=of roll, minimum width=2.94cm] (ppo) {\textbf{双掩码 GAE 与裁剪更新}\\\texttt{compute\_gae + A2C / PPO}};
+
+    \node[outbox, anchor=north west, minimum width=6.30cm] (eval) at ([yshift=-0.52cm]roll.south west) {\textbf{三协议独立评测、因果探针与视觉归因}\\\texttt{evaluate.py / decoding\_probes / Grad-CAM / Gradio}};
+    \node[outbox, anchor=east, minimum width=5.30cm] (ckpt) at ([xshift=-0.65cm]eval.west) {\textbf{全状态确定性断点恢复}\\\texttt{latest.pt / final.pt}（含 RNG 与动作重放）};
+
+    \draw[arr] (nes) -- (wrap);
+    \draw[arr] (wrap) -- (vec);
+    \draw[arr] (vec.east) -- ++(0.24,0) |- (nstep.west);
+    \draw[arr] (vec.east) -- ++(0.24,0) |- (roll.west);
+    \draw[arr] (nstep) -- (per);
+    \draw[arr] (roll) -- (ppo);
+    \draw[arr] (ppo.south) -- (ppo.south |- eval.north);
+    \draw[arr] (per.east) -- ++(0.26,0) |- (eval.east);
+    \draw[arr, dashed] (vec.south) -- (vec.south |- ckpt.north);
+    \draw[arr] (ckpt.east) -- (eval.west);
+  \end{tikzpicture}
+  \caption{模块化深度强化学习系统端到端数据流架构图。系统在并行向量环境出口处按样本生命周期分叉为离策略共享帧回放路线（上支）与同策略单次前向 GAE 路线（下支），所有训练器与离线评测器严格共享同一套环境包装器链与关卡终点标定。}
+  \label{fig:system_arch}
+\end{figure*}
+
+为使每一处数学公式都能在源码中直接追溯并独立单测，工程按职责边界拆分为六个正交子包（图~\ref{fig:system_arch}）：\texttt{configs/} 通过 \texttt{extends} 键值实现层级化实验配置继承；\texttt{src/envs/} 封装 \texttt{nes-py} 兼容性补丁、包装器链与三种并行进程后端；\texttt{src/models/} 仅负责张量视觉编码、价值/策略头及好奇心前向计算；\texttt{src/buffers/} 管理跨回合边界的数据所有权、帧引用计数与优势递推；\texttt{src/agents/} 实现无状态的纯函数损失与梯度裁剪；\texttt{src/training/} 与 \texttt{src/eval/} 编排采样循环、全状态断点及三协议离线评测。表~\ref{tab:params} 给出了五类核心网络结构的精确参数统计，可以看到超过 $86\%$ 乃至 $99.8\%$ 的可学习参数集中在底层视觉卷积编码器中，这直接解释了第~\ref{subsec:stability} 节共享编码器梯度平衡对策略收敛的决定性影响。
+
+\begin{table}[!t]
+  \centering
+  \scriptsize
+  \caption{各核心神经网络模型参数量及子模块占比统计}
+  \label{tab:params}
+  \setlength{\tabcolsep}{2.2pt}
+  \begin{tabular}{l r l}
+    \toprule
+    \textbf{模型结构} & \textbf{总参数量} & \textbf{子模块参数分布与占比} \\
+    \midrule
+    NatureCNN-DQN & $1{,}687{,}719$ & 编码器 $1.684\text{M}$ ($99.8\%$), Q 头 $3{,}591$ \\
+    NatureCNN-Dueling & $1{,}948{,}840$ & 编码器 $86.4\%$, $V$/$A$ 流各 $0.13\text{M}$ ($6.8\%$) \\
+    NatureCNN-AC & $1{,}688{,}232$ & 编码器 $99.8\%$, $\pi$ 头 $3{,}591$, $V$ 头 $513$ \\
+    IMPALA-AC & $2{,}084{,}824$ & 残差编码器 $2.081\text{M}$ ($99.8\%$), 双头 $4{,}104$ \\
+    ICMModule & $660{,}295$ & 编码器 $54.7\%$, 逆/前向各 $0.15\text{M}$ ($22.7\%$) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{算法公式与源码 AST 符号精确映射}
+\label{subsec:ast_map}
+
+仓库提供脚本 \texttt{scripts/\allowbreak generate\_\allowbreak report\_\allowbreak assets.py}（传入 \texttt{--map-only}），通过解析 Python 抽象语法树（AST）自动提取并校验全部 49 个核心类与函数的精确起止行号（完整索引存于 \texttt{outputs/\allowbreak CODE\_\allowbreak ALGORITHM\_\allowbreak MAP.md}）。表~\ref{tab:code_map} 汇总了与第~\ref{sec:theory} 节核心方程一一对应的 16 个关键源码模块及对应程序截图编号。
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \caption{强化学习核心数学机制、源码符号与精确文件行号映射表（基于 AST 自动提取核验）}
+  \label{tab:code_map}
+  \resizebox{\textwidth}{!}{%
+  \setlength{\tabcolsep}{4.2pt}
+  \begin{tabular}{l l l l c}
+    \toprule
+    \textbf{算法模块分类} & \textbf{核心数学机制与公式对应} & \textbf{源码类 / 函数符号} & \textbf{源码文件路径与行号范围} & \textbf{对应程序截图} \\
+    \midrule
+    环境与奖励建模 & Sticky 动作滞后 $a_t^{\mathrm{exec}} = a_{t-1}^{\mathrm{exec}}$（概率 $p$） & \texttt{StickyActionWrapper.step} & \texttt{src/envs/wrappers.py:38--44} & 图~\ref{fig:code_env} \\
+    环境与奖励建模 & 原地 BGRx 缓冲保护与末两帧最大池化 & \texttt{SkipFrameWrapper.\_keep/step} & \texttt{src/envs/wrappers.py:113--153} & — \\
+    环境与奖励建模 & 四模式外在回报（式~\eqref{eq:rew_raw}--\eqref{eq:rew_sparse}）与单命统计 & \texttt{MarioRewardWrapper.step} & \texttt{src/envs/wrappers.py:171--215} & 图~\ref{fig:code_env} \\
+    视觉骨干与表征 & NatureCNN 三层正交卷积 $4\times 84^2 \to 512$ & \texttt{NatureCNN.\_\_init\_\_} & \texttt{src/models/cnn.py:60--73} & 图~\ref{fig:code_backbone} \\
+    视觉骨干与表征 & IMPALA 三阶段残差卷积 $4\times 84^2 \to 32\times 11^2 \to 512$ & \texttt{ImpalaResNet.\_\_init\_\_} & \texttt{src/models/cnn.py:90--108} & 图~\ref{fig:code_backbone} \\
+    抗混叠条件化 & 上一实际动作独热拼接 $[\phi(o_t), \mathrm{onehot}(a_{t-1}^{\mathrm{exec}})]$ & \texttt{ActorCriticNet.features} & \texttt{src/models/actor\_critic.py:18--37} & 图~\ref{fig:code_shm} \\
+    离策略价值学习 & Double Q 选评解耦目标（式~\eqref{eq:ddqn_target}） & \texttt{td\_targets} & \texttt{src/agents/dqn.py:9--16} & 图~\ref{fig:code_dqn} \\
+    离策略价值学习 & Dueling 优势零均值可辨识合成（式~\eqref{eq:dueling}） & \texttt{DuelingQNetwork.forward} & \texttt{src/models/q\_network.py:25--29} & 图~\ref{fig:code_dqn} \\
+    离策略价值学习 & 槽位独立 $n$-step 滑动窗口与边界排空（式~\eqref{eq:nstep_target}） & \texttt{NStepAccumulator.add} & \texttt{src/buffers/replay\_buffer.py:28--48} & 图~\ref{fig:code_dqn} \\
+    离策略价值学习 & SumTree $O(\log N)$ 前缀查找与 IS 权重（式~\eqref{eq:per_is}） & \texttt{SumTree.find\_many / sample} & \texttt{src/buffers/replay\_buffer.py:86--101, 299--309} & 图~\ref{fig:code_dqn} \\
+    同策略优势与裁剪 & 双掩码 GAE($\gamma,\lambda$) 递推（式~\eqref{eq:gae_delta}--\eqref{eq:gae_sum}） & \texttt{compute\_gae} & \texttt{src/buffers/rollout\_buffer.py:6--17} & 图~\ref{fig:code_ppo} \\
+    同策略优势与裁剪 & 单次前向 GAE 批内后继价值移位复用 & \texttt{RolloutBuffer.finish} & \texttt{src/buffers/rollout\_buffer.py:62--81} & 图~\ref{fig:code_ppo} \\
+    同策略优势与裁剪 & PPO 概率比与价值悲观双裁剪（式~\eqref{eq:ppo_clip}--\eqref{eq:ppo_vclip}） & \texttt{ppo\_objective / ppo\_update} & \texttt{src/agents/ppo.py:12--113} & 图~\ref{fig:code_ppo} \\
+    内在好奇心探索 & ICM 逆/前向动力学与目标阻断梯度（式~\eqref{eq:icm}） & \texttt{ICMModule.forward / loss} & \texttt{src/models/icm.py:32--56} & 图~\ref{fig:code_curiosity} \\
+    内在好奇心探索 & RND 在线像素标准化与固定随机网络蒸馏 & \texttt{RNDModule.forward} & \texttt{src/models/rnd.py:36--51} & 图~\ref{fig:code_curiosity} \\
+    并行系统与归因 & POSIX 共享内存零拷贝帧发布与中心化 Grad-CAM & \texttt{\_publish / grad\_cam} & \texttt{src/envs/vec\_env.py:57--67}; \texttt{saliency.py:8--31} & 图~\ref{fig:code_shm} \\
+    \bottomrule
+  \end{tabular}}
+\end{table*}
+
+\subsection{环境包装器链与双视觉特征编码器实现分析}
+\label{subsec:code_env_cnn}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.78\textwidth]{code_01_env_reward.png}
+  \caption{环境状态转移包装器核心程序截图（\texttt{src/envs/wrappers.py}）：上方为 \texttt{StickyActionWrapper.step} 的实际执行动作记录逻辑；下方为 \texttt{MarioRewardWrapper.step} 开头核心段，展示四类外在回报公式与统一原始回报累加。}
+  \label{fig:code_env}
+\end{figure*}
+
+图~\ref{fig:code_env} 展示了环境交互边界的核心代码实现。这里有两个极易被忽视的底层细节：第一，在 \texttt{StickyActionWrapper.step}（第 38--44 行）中，当随机数落入滞后概率 $p$ 时，实际送入模拟器的动作被替换为 \texttt{self.previous}，并显式写入字典键 \texttt{info["executed\_action"]}；这一设计保证后续动作记忆网络与按键死锁探针读取的是\textbf{模拟器真正执行的物理按键}，而非智能体发出的请求动作。第二，在 \texttt{SkipFrameWrapper} 中，小端序 Linux 下的 \texttt{nes-py} 将屏幕暴露为底层连续 \texttt{BGRx} 内存块的负步幅切片（\texttt{strides=(4*w, 4, -1)}），且下一步 \texttt{env.step} 会原地覆写该缓冲区。若等到检测出死亡标志再去读取上一帧进行两帧最大池化，两幅图像已被覆写为同一张死亡末帧。源码在 \texttt{\_keep} 中通过 \texttt{np.shares\_memory} 检测原地生产者，仅复用单块紧凑 \texttt{uint8} 暂存区并在池化完成后一次性执行 \texttt{cv2.cvtColor}，既消除了逐帧负步幅拷贝开销，又严格保护了提前终止时的真实末帧对。在图~\ref{fig:code_env} 下半部的 \texttt{MarioRewardWrapper.step}（第 171--188 行）中，所有 RAM 无符号字节字段先转为 Python \texttt{int} 再作差，彻底规避 \texttt{uint8} 下溢翻转隐患。
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.78\textwidth]{code_02_backbones_ac.png}
+  \caption{双视觉特征编码器核心程序截图（\texttt{src/models/cnn.py}）：对比三层正交初始化步幅卷积 \texttt{NatureCNN}（第 60--73 行）与三阶段残差卷积堆叠 \texttt{ImpalaResNet}（第 90--108 行）。}
+  \label{fig:code_backbone}
+\end{figure*}
+
+图~\ref{fig:code_backbone} 给出了两类视觉骨干的定义代码。输入统一保持 \texttt{uint8}（$0\sim 255$）存储以节省 $4\times$ 主存与 PCIe 带宽，仅在父类 \texttt{VisualEncoder.forward\_features} 设备端前向时归一化至 $[0,1]$。\texttt{NatureCNN} 对所有卷积与全连接层施加增益为 $\sqrt{2}$ 的正交初始化（\texttt{orthogonal}），输出 $64\times 7\times 7=3136$ 维展平特征后映射至 $512$ 维隐层；\texttt{ImpalaResNet} 则按通道序列 $(16, 32, 32)$ 构建三组最大池化与双残差块 $x+\mathcal{F}(x)$，在投影前保留 $32\times 11\times 11 = 3872$ 维高分辨率空间激活，并通过 \texttt{self.\_activations} 缓存末层卷积特征图供 Grad-CAM 直接求导。
+
+\subsection{离策略价值学习与共享帧优先回放池实现分析}
+\label{subsec:code_dqn}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.80\textwidth]{code_03_dqn_rainbow.png}
+  \caption{离策略价值学习核心程序截图：依次为 \texttt{td\_targets} 的 Double Q 选评解耦（\texttt{src/agents/dqn.py}）、\texttt{DuelingQNetwork.forward} 零均值优势分解（\texttt{src/models/q\_network.py}）、\texttt{NStepAccumulator.add} 边界窗口排空以及 \texttt{PrioritizedReplayBuffer.sample} 分层抽样（\texttt{src/buffers/replay\_buffer.py}）。}
+  \label{fig:code_dqn}
+\end{figure*}
+
+离策略路线最核心的三处防错设计集中体现在图~\ref{fig:code_dqn} 中：
+\begin{enumerate}
+  \item \textbf{选评解耦与混合精度图隔离}：\texttt{td\_targets}（第 9--16 行）在 \texttt{double\_q=True} 时先用 \texttt{next\_online\_q.argmax(-1, keepdim=True)} 锁定动作列索引，再用 \texttt{next\_target\_q.gather(1, action)} 取目标估值。此外，在 \texttt{dqn\_update} 开启 BF16 混合精度时，无梯度的目标前向与带梯度的在线前向分别置于两个独立的 \texttt{autocast} 上下文块中，防止在线网络反向传播意外复用 \texttt{no\_grad} 阶段缓存的低精度权重视图。
+  \item \textbf{槽位隔离多步窗口与引用计数共享帧池}：\texttt{NStepAccumulator.add}（第 38--48 行）为每个并行 worker 维护独立双端队列；一旦遇到 \texttt{terminated or truncated}，循环自动按剩余真实步长 \texttt{len(queue)} 排空全部尾窗，且仅在真正死亡/通关（\texttt{terminated=True}）时将自举折扣置零，绝不将下一局重置初帧串入上一局的多步转移。在底层存储中，若直接保存 $10^5\sim 10^6$ 条转移的 $(o_t, o_{t+n})$ 原始字节，相邻 4 帧堆叠会产生高达 $75\%$ 的冗余复制。\texttt{ReplayBuffer.\_intern} 通过 \texttt{zlib.crc32} 哈希分桶配合 \texttt{np.array\_equal} 逐字节精确比对（杜绝哈希碰撞污染样本），对相同单帧仅保存一份物理拷贝并维护引用计数 \texttt{references}，环形指针覆写旧样本时仅当引用归零才回收槽位。
+  \item \textbf{浮点安全的 SumTree 批量查找}：在 \texttt{SumTree.find\_many} 中，浮点减法舍入可能导致剩余质量落入全零填充右子树；代码显式加入 \texttt{(masses >= self.sums[left]) \& (self.sums[left + 1] > 0)} 守卫，并用根节点维护的全局最小正优先级 \texttt{self.tree.minima[1]} 直接一步算出式~\eqref{eq:per_is} 的归一化重要性采样权重（第 308 行）。
+\end{enumerate}
+
+\subsection{单次前向 GAE、PPO 双裁剪与好奇心模块实现分析}
+\label{subsec:code_ppo}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.80\textwidth]{code_04_gae_ppo.png}
+  \caption{同策略优势估计与近端策略优化程序截图：\texttt{compute\_gae} 的双掩码递推与 \texttt{RolloutBuffer.finish} 单次前向价值移位复用（\texttt{src/buffers/rollout\_buffer.py}），以及 \texttt{ppo\_objective} 的策略概率比与价值函数双裁剪实现（\texttt{src/agents/ppo.py}）。}
+  \label{fig:code_ppo}
+\end{figure*}
+
+图~\ref{fig:code_ppo} 呈现了同策略路线的核心计算图与一项关键的系统级优化：
+\begin{enumerate}
+  \item \textbf{从 $2T$ 到 $T+1$ 的单次前向 GAE 价值复用}：在单个 rollout 采集窗口（长度 $T=128$）内策略参数保持冻结。对于批内未发生超时截断的任意时刻 $t < T-1$，环境槽位当前的后继观测 $o_{t+1}^{\mathrm{real}}$ 恰好等于下一采样步的输入观测！传统朴素实现每步分别编码 $o_t$ 与 $o_{t+1}$，需执行 $2T=256$ 次整批卷积前向；优化后的 \texttt{RolloutBuffer.finish}（图~\ref{fig:code_ppo} 第 68--70 行）利用 \texttt{torch.where(data["truncated"][:-1], next\_values[:-1], data["values"][1:])} 直接将下一步已算出的状态价值整体左移复用，仅在 rollout 最末一步执行 1 次整批自举，并对极少数发生 \texttt{truncated \& \textasciitilde terminated} 的槽位单独补算 \texttt{terminal\_observation} 的价值，将整批编码次数压缩近一半（$256 \to 129$）。
+  \item \textbf{RTX 6000D 上 TF32 卷积内核切换的微架构级调试}：在验证单次前向 GAE 与传统双前向的数值等价性时，我们发现一个隐蔽的 GPU 浮点现象：当仅抽取被截断的单个槽位（batch size $=1$）单独跑 \texttt{ImpalaResNet} 时，cuDNN 会自动切换为不同于 batch size $=32$ 的 TF32 卷积内核，同时全连接层批宽变化也会改变 GEMM 浮点归约树次序，在固定随机种子下产生可复现的微小数值偏差。为此，\texttt{VisualEncoder.\_timeout\_features}（\texttt{src/models/cnn.py:20--39}）对单样本输入先复制为双样本以避开 singleton 内核，再仅在低维空间特征图上补零恢复完整批宽 $N=32$ 后送入线性层与价值头。经 3,072 个真实 NES 混合边界决策实测，新旧 GAE 实现的最大绝对误差降至 \textbf{0}（单测严格卡控 \texttt{atol=1e-6, rtol=0}）。
+  \item \textbf{PPO 双裁剪与好奇心解耦优化}：图~\ref{fig:code_ppo} 下部的 \texttt{ppo\_objective}（第 12--30 行）严格对齐式~\eqref{eq:ppo_clip}--\eqref{eq:ppo_vclip}，并在 \texttt{ppo\_update} 中将完整 rollout 驻留于主机内存，每次仅将当前小批次（512 样本）异步传输至 GPU。图~\ref{fig:code_curiosity} 展示了 \texttt{ICMModule}（第 39 行 \texttt{following.detach()} 实现目标特征阻断梯度）与 \texttt{RNDModule}（第 48--51 行末帧像素在线标准化与 \texttt{torch.no\_grad()} 固定目标网络推理）；好奇心网络拥有独立 Adam 优化器，避免辅助预测梯度反向污染策略主干，且像素与回报运行矩仅在采集期更新一次，绝不在 PPO 的 4 轮重放中重复计数。
+\end{enumerate}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.78\textwidth]{code_05_curiosity_icm_rnd.png}
+  \caption{内在动机探索模块核心程序截图：上方与中部为 \texttt{ICMModule.forward} 与 \texttt{loss} 的特征空间逆/前向动力学及梯度阻断实现（\texttt{src/models/icm.py}）；下方为 \texttt{RNDModule.forward} 的在线像素标准化与固定随机目标蒸馏实现（\texttt{src/models/rnd.py}）。}
+  \label{fig:code_curiosity}
+\end{figure*}
+
+\subsection{POSIX 共享内存零拷贝采样、确定性断点与视觉归因}
+\label{subsec:code_systems}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.78\textwidth]{code_06_systems_shm_cam.png}
+  \caption{动作条件化、共享内存并行采样与视觉归因程序截图：依次为 \texttt{ActorCriticNet.features} 的上一实际动作独热拼接（\texttt{src/models/actor\_critic.py}）、\texttt{\_publish} 的共享内存零拷贝帧写入（\texttt{src/envs/vec\_env.py}）与 \texttt{grad\_cam} 的平移不变动作优势归因（\texttt{src/analysis/saliency.py}）。}
+  \label{fig:code_shm}
+\end{figure*}
+
+图~\ref{fig:code_shm} 展示了三项支撑大规模实验的工程与分析模块。第一，在 \texttt{ActorCriticNet.features}（第 24--37 行）中，利用广播比较 \texttt{ids == torch.arange(self.num\_actions)} 将重置哨兵 $-1$ 自然编码为 7 维全零向量，无需分支条件即可区分“回合刚重置（全零）”与“上一步真实执行了动作 0 即 \texttt{NOOP}（首维为 1）”。第二，32 路并行环境每步产生 $32\times 4\times 84\times 84 = 903{,}168$ 字节像素，传统 \texttt{SubprocVecEnv} 经 \texttt{Pipe} 反复 \texttt{pickle} 序列化与拼接构成显著 CPU 瓶颈。\texttt{SharedMemoryVecEnv} 预分配 5 个连续共享内存帧槽（3 个常规轮转借用槽 $+$ 1 个溢出暂存槽 $+$ 1 个 \texttt{terminal\_observation} 专用末帧槽）：图~\ref{fig:code_shm} 中部的 \texttt{\_publish}（第 57--67 行）确保子进程先将像素直接拷入专属行与末帧区，再经管道回传轻量标量字典；主进程通过 \texttt{weakref.finalize} 追踪 NumPy 视图生存期并在所有子进程挂载后立即执行 POSIX \texttt{shm.unlink()}，即便进程组遭遇不可捕获的强制终止也不会在 \texttt{/dev/shm} 留下任何孤儿内存块。第三，由于 \texttt{nes-py} C++ 模拟器不支持底层内存镜像导出，\texttt{MultiStageMarioEnv.load\_state\_dict} 记录当前局种子与已执行动作列表，恢复断点时通过快速重放动作序列精确重建 NES 内部状态，并对全部 6 项 v2 扩展通过了“连续训练 vs 半程中断恢复”的参数逐位一致性校验。第四，图~\ref{fig:code_shm} 底部的 \texttt{grad\_cam}（第 16--25 行）针对策略 logits 具有常数平移不变性的特点，采用中心化动作优势分数 $z_a - \bar{z}$ 对末层卷积激活求梯度（当全局 ReLU 正部退化时自动回退至正梯度加权），保证显著图聚焦于区分当前选中动作与其他候选动作的关键空间区域\cite{selvaraju2017grad}。
+
+% ==============================================================================
+% 第 4 节：中间调试、因果机制诊断与消融实验（25%）
+% ==============================================================================
+\section{中间调试、因果机制诊断与消融实验}
+\label{sec:diagnostics}
+
+\subsection{部署解码死锁诊断：为何同一套 PPO 权重通关率从 85.00\% 暴跌至 3.33\%？}
+\label{subsec:deadlock}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{10_diag_greedy_vs_stochastic_deadlock.png}
+  \caption{冻结权重下贪心解码（Greedy $\arg\max$）与随机采样解码（Stochastic Sampling）的 840 回合配对诊断图。左上与左下分别对比三类协议下的通关率与 \texttt{stuck} 卡死率；右上给出未通关回合终止横坐标直方图；右下展示最常停滞的五个精确像素坐标在末 64 个决策步内的平均策略动作概率分布。}
+  \label{fig:deadlock}
+\end{figure*}
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \caption{冻结最终权重（\texttt{final.pt}）在 World 1-1 三种评测协议下的贪心解码与采样解码完整配对结果（共 840 回合）}
+  \label{tab:decoding_audit}
+  \resizebox{\textwidth}{!}{%
+  \setlength{\tabcolsep}{4.8pt}
+  \begin{tabular}{l l r | r r r r | r r r r}
+    \toprule
+    \multirow{2}{*}{\textbf{模型与训练配置}} & \multirow{2}{*}{\textbf{评测协议}} & \multirow{2}{*}{\textbf{每侧局数 $n$}} & \multicolumn{4}{c|}{\textbf{贪心解码（Greedy $\arg\max_a \pi(a\mid o)$）}} & \multicolumn{4}{c}{\textbf{随机采样解码（Stochastic $a\sim\pi(\cdot\mid o)$）}} \\
+    & & & \textbf{通关率 / \%} & \textbf{推进度 / \%} & \textbf{平均最远 $x$} & \textbf{卡死率 / \%} & \textbf{通关率 / \%} & \textbf{推进度 / \%} & \textbf{平均最远 $x$} & \textbf{卡死率 / \%} \\
+    \midrule
+    单关 PPO（3 种子合并） & Deterministic & $60$ & $66.67$ & $\mathbf{97.40}$ & $\mathbf{3078.67}$ & $33.33$ & $\mathbf{85.00}$ & $95.79$ & $3027.98$ & $\mathbf{0.00}$ \\
+    单关 PPO（3 种子合并） & Noop & $60$ & $3.33$ & $90.16$ & $2849.88$ & $96.67$ & $\mathbf{85.00}$ & $\mathbf{95.59}$ & $\mathbf{3021.53}$ & $\mathbf{0.00}$ \\
+    单关 PPO（3 种子合并） & Sticky & $60$ & $15.00$ & $74.50$ & $2355.00$ & $58.33$ & $\mathbf{53.33}$ & $\mathbf{78.68}$ & $\mathbf{2487.20}$ & $\mathbf{0.00}$ \\
+    \midrule
+    单关 A2C（3 种子合并） & Deterministic & $60$ & $0.00$ & $12.81$ & $405.00$ & $33.33$ & $\mathbf{3.33}$ & $\mathbf{28.35}$ & $\mathbf{896.15}$ & $\mathbf{0.00}$ \\
+    单关 A2C（3 种子合并） & Noop & $60$ & $0.00$ & $14.30$ & $451.88$ & $63.33$ & $0.00$ & $\mathbf{25.69}$ & $\mathbf{811.98}$ & $\mathbf{0.00}$ \\
+    单关 A2C（3 种子合并） & Sticky & $60$ & $0.00$ & $13.79$ & $435.98$ & $55.00$ & $0.00$ & $\mathbf{21.58}$ & $\mathbf{682.10}$ & $\mathbf{0.00}$ \\
+    \midrule
+    多关 IMPALA-PPO（种子 42） & Deterministic & $20$ & $\mathbf{100.00}$ & $\mathbf{100.00}$ & $\mathbf{3161.00}$ & $0.00$ & $90.00$ & $97.20$ & $3072.40$ & $0.00$ \\
+    多关 IMPALA-PPO（种子 42） & Noop & $20$ & $\mathbf{100.00}$ & $\mathbf{100.00}$ & $\mathbf{3161.00}$ & $0.00$ & $85.00$ & $93.53$ & $2956.55$ & $0.00$ \\
+    多关 IMPALA-PPO（种子 42） & Sticky & $20$ & $45.00$ & $80.74$ & $2552.10$ & $25.00$ & $\mathbf{55.00}$ & $\mathbf{81.94}$ & $\mathbf{2590.20}$ & $\mathbf{0.00}$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table*}
+
+在训练中期复盘评测日志时，我们观察到一个极反直觉的异常现象：训练曲线已高度收敛的单关 PPO 模型，若在测试时照搬连续控制惯例改为确定性贪心动作选择（$a_t = \arg\max_a \pi_\theta(a\mid o_t)$），表现会出现断崖式崩塌。为彻底厘清成因，我们固定 7 份已完成训练的 \texttt{final.pt} 权重（单关 PPO 与 A2C 各 3 个种子、多关 IMPALA 种子 42），在完全对齐的试验种子（\texttt{seed + 10000 + i}）下对三种协议各运行 20 局贪心与 20 局采样，完成共计 \textbf{840 回合}的严格配对审计（图~\ref{fig:deadlock} 与表~\ref{tab:decoding_audit}）。
+
+\textbf{停滞与死亡的分离现象。}表~\ref{tab:decoding_audit} 显示，在标准随机开局（Eval-Noop）下，单关 PPO 采样解码通关率为 $85.00\%$（$51/60$），且卡死率为 $0.00\%$；切换为贪心解码后，通关率暴跌至 $\mathbf{3.33\%}$（仅种子 123 通关 $2/20$ 局，种子 42 与 2026 均为 $0/20$），其余 $58/60$ 局（$96.67\%$）\textbf{并非坠崖或触敌死亡，而是全部触发 \texttt{stuck} 原地停滞截断}！逐局配对统计表明，60 对试验中有 49 对仅采样通关、2 对两者均通关、9 对均失败，没有任何一局仅贪心通关；但贪心解码的平均推进度仍高达 $90.16\%$（$2849.88$~px），表明智能体已顺利跑完绝大部分赛道，却卡死在终盘高阶台阶（如 $x=2914$~px 出现 18 次、$x=2994$~px 出现 16 次）或中后段高管前（$x=2402$~px 出现 11 次）。这也警示我们：若仅用最大横坐标作为早停选模指标，永远跳不上最后一级台阶的死锁策略仍会获得超过 $90\%$ 的虚高评分。
+
+\begin{table}[!t]
+  \centering
+  \scriptsize
+  \caption{Eval-Noop 下 96 组贪心卡死轨迹的单步 A 键翻转反事实干预结果}
+  \label{tab:button_probe}
+  \resizebox{\columnwidth}{!}{%
+  \setlength{\tabcolsep}{3.2pt}
+  \begin{tabular}{l c r c c c}
+    \toprule
+    \textbf{卡死轨迹类型} & \textbf{单步干预} & \textbf{局数} & \textbf{下一观测全等} & \textbf{后续起跳 $\Delta y$} & \textbf{$\Delta x \ge 16$~px} \\
+    \midrule
+    PPO 末段恒按 A & 松开 1 步 & $36$ & $\mathbf{36/36}$ & $\mathbf{+14\text{ px}}$ & $36/36$ \\
+    A2C 末段恒按 A & 松开 1 步 & $38$ & $\mathbf{38/38}$ & $\mathbf{+14\text{ px}}$ & $38/38$ \\
+    PPO 末段恒不按 A & 补按 1 步 & $22$ & $0/22$ & $+29\text{ px}$ & $20/22$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\textbf{按键死锁的配对反事实因果证据。}检查贪心解码全部 420 局中的 209 局卡死轨迹在末 64 个决策步内实际执行的按键序列发现：其中 \textbf{168 局连续 64 步始终按住 A 键不放}（例如终盘 $x=2914$~px 处“右+A+B”平均概率达 $0.663$），另有 \textbf{41 局连续 64 步从未按下 A 键}（例如 $x=2402$~px 处“右+B”平均概率达 $0.741$）。同时检查输入帧发现，由于金币闪烁、背景动画与倒计时跳动，96 局 Noop 卡死轨迹中仅有 2 局出现过四帧逐像素静止，故“画面完全凝固导致死循环”的朴素猜测并不成立。
+
+为直接检验“观测混叠”假说，我们对 Eval-Noop 下全部 96 局贪心卡死回合（PPO 恒按 A 36 局、PPO 恒不按 A 22 局、A2C 恒按 A 38 局）实施了\textbf{单步反事实按键干预}（表~\ref{tab:button_probe}）：从相同种子重放至卡死窗口起点 $T-64$，在逐像素核验分叉前 $4\times 84\times 84$ 观测完全一致后，仅将该步动作的 A 键翻转一个决策周期（保持方向键与 B 键不变），随后继续回放完全相同的原始动作序列。结果给出了决定性的因果证据：在全部 \textbf{74 局长按 A 键}（$36+38$）的轨迹中，短暂松开 A 键 1 步后，干预分支与原分支产生的下一时刻 $4\times 84\times 84$ 像素张量在 \textbf{74/74 局中逐字节 100\% 完全相同}；然而当下一步紧接着收到完全相同的带 A 起跳指令时，曾松开 A 键的分支在 \textbf{74/74 局中全部成功重新起跳且高度恒定高出 $+14$~px}，并全部向前额外推进至少 $16$~px！这严格证明：存在两段不同的按键历史产生完全相同的视觉观测与相同的贪心动作，却对应截然不同的底层物理转移——4 帧像素堆叠无法表征 NES 跳跃锁存器是否已复位，贪心策略一旦在台阶前输出高概率“右+A+B”便陷入永久锁死；而随机采样依靠次优动作（如“右+B”）的非零概率偶然完成松键复位，从而打破死锁。值得注意的是，在 8 关多样地形上训练的多关 IMPALA-PPO 模型学会了在落地前后主动切换动作分布，在 Deterministic 与 Noop 下贪心通关率均达 $\mathbf{100.00\%}$（$20/20$）。需严谨声明的是，表~\ref{tab:button_probe} 的开环干预旨在定位短程物理混叠机理，不能计作闭环通关率，真正的闭环修复需依赖已集成的 \texttt{PrevAction} 动作条件化模块开展正式长训验证。
+
+\subsection{价值路线最大化偏差演进与校准诊断}
+\label{subsec:q_bias}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{02_diag_dqn_overestimation.png}
+  \caption{价值学习谱系（Vanilla DQN、Double DQN、Rainbow-lite）的 Q 值预测与经验折扣蒙特卡洛（MC）回报校准对照图。}
+  \label{fig:dqn_bias}
+\end{figure*}
+
+为定量检验式~\eqref{eq:jensen_bias} 的最大化偏差及后续改进的纠偏幅度，必须先对齐预测值与真实值的数学量纲：在完整评测轨迹上按训练相同的塑形奖励与折扣因子 $\gamma=0.99$ 反向累积得到逐时刻经验蒙特卡洛回报 $G_t = \sum_{k=0}^{T-1-t} \gamma^k r_{t+k}^{\mathrm{shaped}}$，再与同一状态上模型预测的选中动作价值 $Q_\theta(o_t, a_t)$ 逐点配对求均值。表~\ref{tab:q_overestimation} 与图~\ref{fig:dqn_bias} 展示了三代价值算法的实测对比。
+
+\begin{table}[!t]
+  \centering
+  \scriptsize
+  \caption{价值算法预测平均 Q 值与经验折扣 MC 回报差值对比}
+  \label{tab:q_overestimation}
+  \resizebox{\columnwidth}{!}{%
+  \setlength{\tabcolsep}{3.1pt}
+  \begin{tabular}{l c r r r r}
+    \toprule
+    \textbf{价值算法} & \textbf{种子} & \textbf{预测均值 $\bar{Q}$} & \textbf{经验 MC $\bar{G}$} & \textbf{Noop 偏差} & \textbf{Sticky 偏差} \\
+    \midrule
+    Vanilla DQN & $2$ & $65.02\pm 6.83$ & $32.97\pm 4.27$ & $+32.06\pm 2.56$ & $+37.52\pm 0.05$ \\
+    Double DQN & $3$ & $58.62\pm 13.39$ & $38.47\pm 9.67$ & $+20.15\pm 5.95$ & $+29.99\pm 11.87$ \\
+    Rainbow-lite & $3$ & $\mathbf{79.85\pm 0.31}$ & $\mathbf{79.47\pm 1.49}$ & $\mathbf{+0.38\pm 1.56}$ & $\mathbf{+15.21\pm 2.93}$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+在 Eval-Noop 下，Vanilla DQN 的预测均值（$65.02$）几乎是实际兑现回报（$32.97$）的两倍，高估差值达 $+32.06\pm 2.56$；引入 Double 选评解耦后，高估收窄约 $37\%$ 至 $+20.15\pm 5.95$，但因在线网络与目标网络参数存在周期相关性，残余正偏置依然显著；叠加 Dueling、3-step 回报与 PER 后，Rainbow-lite 的经验回报跃升至 $79.47\pm 1.49$，与预测值 $79.85\pm 0.31$ 高度吻合，平均偏差降至 $\mathbf{+0.38\pm 1.56}$。不过本文同样保留反例边界：在 Eval-Deterministic 与 Eval-Sticky 下，Rainbow-lite 仍存在 $+11.80\pm 21.14$ 与 $+15.21\pm 2.93$ 的正差值（部分源于卡死或意外死亡截断使有限轨迹经验回报短于训练自举期望），故 $+0.38$ 代表随机开局稳态分布下的总体校准，三个子组件的独立因果贡献已设计为 v2 单因素消融配置（第~\ref{subsec:self_eval} 节）。
+
+\subsection{同策略训练稳定性与共享编码器梯度冲突诊断}
+\label{subsec:stability}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.88\textwidth]{03_diag_onpolicy_stability.png}
+  \caption{同策略谱系 A2C 与 PPO 在 500 万步训练过程中的价值解释方差（EV）、价值损失、策略熵与更新稳定性动态曲线对照。}
+  \label{fig:onpolicy_stab}
+\end{figure*}
+
+同用 NatureCNN 骨干、塑形奖励与 500 万环境步预算，A2C 在 Eval-Noop 下平均最远仅推进至 $x=811.98\pm 48.65$~px（通关率 $0.00\%$），而 PPO 推进至 $3021.53\pm 160.53$~px（通关率 $85.00\%$）。图~\ref{fig:onpolicy_stab} 与表~\ref{tab:a2c_ppo_diag} 对比了两者训练末十次日志的统计读数：PPO 的价值解释方差达到 $\mathrm{EV}=0.9797$（三个种子末次读数分别为 $0.9876, 0.9957, 0.9643$），策略熵平稳收敛至 $0.5208$，裁剪触发比例稳定在 $3.31\%$；反观 A2C 的 $\mathrm{EV}$ 长期停留在 $0.4598$，价值损失高达 $33.2630$（约为 PPO 的 $3.9$ 倍），策略熵维持在接近均匀分布的 $1.4081$（$\ln 7 \approx 1.946$），单次更新后的近似 KL 散度仅 $9.34\times 10^{-6}$，策略几乎丧失有效演进动力。
+
+\begin{table}[!t]
+  \centering
+  \scriptsize
+  \caption{A2C 与 PPO 训练末十次日志均值及共享编码器梯度探针实测}
+  \label{tab:a2c_ppo_diag}
+  \resizebox{\columnwidth}{!}{%
+  \setlength{\tabcolsep}{3.0pt}
+  \begin{tabular}{l c r r r r}
+    \toprule
+    \multicolumn{6}{c}{\textbf{（a）三个训练种子末十次迭代日志等权统计均值}} \\
+    \midrule
+    \textbf{算法} & \textbf{解释方差 EV} & \textbf{价值损失} & \textbf{策略熵 $\mathcal{H}$} & \textbf{近似 KL} & \textbf{超裁剪率} \\
+    \midrule
+    A2C & $0.4598$ & $33.2630$ & $1.4081$ & $9.34\times 10^{-6}$ & $0.00\%$ \\
+    PPO & $\mathbf{0.9797}$ & $\mathbf{8.5241}$ & $0.5208$ & $1.49\times 10^{-3}$ & $3.31\%$ \\
+    \midrule
+    \multicolumn{6}{c}{\textbf{（b）冻结最终权重在 512 步新批次上的共享编码器梯度二范数分解}} \\
+    \midrule
+    \textbf{算法（种子）} & $\Vert\bm{g}_\pi\Vert_2$ & $\Vert\bm{g}_V\Vert_2$ & \textbf{范数比 $\Vert\bm{g}_V\Vert/\Vert\bm{g}_\pi\Vert$} & \multicolumn{2}{r}{\textbf{方向余弦 $\cos(\bm{g}_\pi,\bm{g}_V)$}} \\
+    \midrule
+    A2C（42） & $0.241$ & $96.092$ & $398.6\times$ & \multicolumn{2}{r}{$-0.014$} \\
+    A2C（123） & $0.405$ & $189.325$ & $467.6\times$ & \multicolumn{2}{r}{$-0.808$} \\
+    A2C（2026） & $0.171$ & $97.777$ & $571.9\times$ & \multicolumn{2}{r}{$-0.212$} \\
+    PPO（42） & $0.614$ & $44.563$ & $72.6\times$ & \multicolumn{2}{r}{$+0.304$} \\
+    PPO（123） & $0.865$ & $3.494$ & $\mathbf{4.0\times}$ & \multicolumn{2}{r}{$+0.060$} \\
+    PPO（2026） & $1.034$ & $11.999$ & $11.6\times$ & \multicolumn{2}{r}{$-0.186$} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+为直接验证“共享编码器被价值梯度淹没”的机理，我们对每份冻结最终网络新采 $8\times 64=512$ 个 Noop 决策步，在不更新参数的前提下对共享卷积编码器参数分别求取策略项梯度 $\bm{g}_\pi = \nabla_{\theta_{\mathrm{enc}}}(\mathcal{L}_\pi - c_H\mathcal{H})$ 与加权价值项梯度 $\bm{g}_V = \nabla_{\theta_{\mathrm{enc}}}(c_v \mathcal{L}_V)$（全局裁剪前）。表~\ref{tab:a2c_ppo_diag}(b) 清晰表明：A2C 三个种子的价值梯度范数高达策略梯度的 $\mathbf{398.6\times\sim 571.9\times}$，且夹角余弦全部为负（种子 123 甚至达 $-0.808$ 强反向冲突）！当全局梯度范数上限（$0.5$）按统一比例系数压缩 $\bm{g}_\pi + \bm{g}_V$ 时，策略有效步长被同步压缩了数百倍，导致特征提取器几乎完全服务于未收敛的价值回归。相比之下，PPO 凭借每批 32 次受裁剪约束的小批量复用充分压低了价值残差，使编码器梯度比下降一个数量级以上（$4.0\times\sim 72.6\times$），两个种子上余弦转为正协同（$+0.304, +0.060$），从而顺利跨越中前段复合管道障碍。
+
+\subsection{奖励塑形与失败位置空间迁移分析}
+\label{subsec:reward_shaping}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.90\textwidth]{04_world_1_1_death_heatmap.png}
+  \caption{训练早、中、后三阶段未通关轨迹终止横坐标空间密度迁移热力图（每 50~px 分箱并按行独立归一化，对比 Raw 原始奖励与 Shaped 塑形奖励）。}
+  \label{fig:death_heatmap}
+\end{figure*}
+
+图~\ref{fig:death_heatmap} 将 500 万步训练划分为早、中、晚三段，统计所有未通关回合终止横坐标的空间分布演化。使用原始奖励 $r^{\mathrm{raw}}$（式~\eqref{eq:rew_raw}）训练的 PPO（2 种子）在 Eval-Noop 下通关率为 $0.00\%$，平均最远横坐标停留在 $845.65\pm 194.24$~px（推进度 $26.75\%$），三协议合并离线评测中 $100\%$ 死于前中段，其中 $700\sim 799$~px 高管与沟壑区集中发生了 62 次死亡。其根因在于 $r^{\mathrm{raw}}$ 数值幅值高达 $[-15, 15]$ 且逐帧严厉扣除时钟消耗，导致起跳前短暂助跑或等待食人花缩回都会遭受即时负回报，同时巨幅回报波动加剧了共享编码器的价值回归震荡。改用压缩量纲并强化终点信号的塑形奖励 $r^{\mathrm{shaped}}$（式~\eqref{eq:rew_shaped}）后，图~\ref{fig:death_heatmap} 中高密度带随训练推进持续向右侧终盘迁移（离线最常死亡区间移至 $2400\sim 2499$~px，仅 20 次），通关率跃升至 $85.00\%$，更为关键的是——\textbf{未经塑形的客观原始回报 $R^{\mathrm{raw}}$ 也同步从 $769.30\pm 184.98$ 提升至 $2919.28\pm 162.43$（增长 $3.79$ 倍）}，证实塑形策略在原始任务评价准则下同样取得了实质性突破。
+
+\subsection{开局随机化防背板与内在好奇心探索消融}
+\label{subsec:memorization_curiosity}
+
+\begin{figure*}[!t]
+  \centering
+  \begin{subfigure}[b]{0.88\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{05_ablation_antimemorization.png}
+    \caption{固定开局训练（Fixed-Start）与随机空操作开局训练（Random No-op）在三类扰动协议下的通关率与推进度退化对比}
+    \label{fig:antimem}
+  \end{subfigure}
+  \vspace{4pt}
+
+  \begin{subfigure}[b]{0.94\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{06_ablation_icm_curiosity.png}
+    \caption{终局稀疏奖励（PPO Sparse）、稀疏奖励加好奇心（ICM Sparse）与零外在奖励纯好奇心（ICM Pure）的探索距离演进}
+    \label{fig:curiosity}
+  \end{subfigure}
+  \caption{抗轨迹背板消融实验（上）与自监督内在好奇心探索消融实验（下）综合结果。}
+  \label{fig:mem_curiosity}
+\end{figure*}
+
+图~\ref{fig:mem_curiosity} 与表~\ref{tab:mem_curiosity} 检验了“开局时序背板”与“无密集外奖探索”两项正交假设：
+\begin{enumerate}
+  \item \textbf{随机空操作开局有效缓解时序过拟合}：表~\ref{tab:mem_curiosity}(a) 显示，始终从第 0 帧确定性初态出发训练的 \texttt{PPO Fixed} 在固定评测下虽能取得 $67.50\%$ 通关率，但在叠加 $p=0.15$ Sticky 动作滞后噪声后跌至 $30.00\%\pm 28.28\%$（损失 $37.50$ 个百分点，且种子间方差极大）；训练期注入 $0\sim 30$ 帧随机开局相位的 \texttt{PPO Random No-op} 在 Deterministic 与 Noop 下均维持 $85.00\%$ 通关率，在 Sticky 噪声下仍保留 $\mathbf{53.33\%\pm 7.64\%}$ 通关率（领先固定开局组 $+23.33$ 个百分点），迫使网络依据屏幕上敌人的实时视觉位置而非隐式步数节拍做出反应。
+  \item \textbf{零外在奖励下纯 ICM 拓展探索跨度近 12 倍}：表~\ref{tab:mem_curiosity}(b) 显示，当外在奖励仅保留终局碰旗 $+5$ 与死亡 $-1.5$（\texttt{PPO Sparse}）时，由于随机游走极难触及 $3161$~px 终点却极易撞上第一只栗宝宝受罚，策略迅速学会“原地不动彻底规避死亡惩罚”的局部最优，在 Eval-Noop 下平均最远横坐标仅 $87.38\pm 56.67$~px（推进 $2.76\%$，三协议 $100\%$ 卡死）。叠加 ICM 内在奖励（\texttt{ICM Sparse}）后探索距离推至 $492.32$~px（逆动力学动作分类准确率 $0.43$，远高于七分类随机猜测水平 $1/7\approx 0.143$）。进一步将外在奖励恒置为零（\texttt{ICM Pure}，$r_t^{\mathrm{ext}}\equiv 0$，训练 800 万步），智能体仅凭最大化自监督前向预测误差即可跨越前中段多重管道与沟壑，平均最远推进至 $\mathbf{1042.62\pm 15.59}$~px（关卡进度 $32.98\%$，逆动力学准确率升至 $0.55$），达到稀疏基线的 $\mathbf{11.93}$ \textbf{倍}，且结局构成由 $100\%$ 消极卡死转变为 $98.3\%$ 积极向前探索触敌/坠沟死亡与仅 $1.7\%$ 卡死。需客观指出，\texttt{ICM Pure} 使用了 800 万步预算与更高内在权重（另两组为 500 万步），故 $11.93\times$ 反映已完成配置间的探索能力跨度；对齐 800 万步零外奖预算的 \texttt{ext\_rnd\_pure\_curiosity} 已就绪用于下一轮严格同预算机制对比。
+\end{enumerate}
+
+\begin{table}[!t]
+  \centering
+  \scriptsize
+  \caption{抗背板开局随机化与内在好奇心探索两组消融实验指标汇总}
+  \label{tab:mem_curiosity}
+  \resizebox{\columnwidth}{!}{%
+  \setlength{\tabcolsep}{2.9pt}
+  \begin{tabular}{l r r r r}
+    \toprule
+    \multicolumn{5}{c}{\textbf{（a）训练开局随机化抗背板消融（PPO，采样解码）}} \\
+    \midrule
+    \textbf{训练开局设置} & \textbf{Det 通关} & \textbf{Noop 通关} & \textbf{Sticky 通关} & \textbf{Sticky 推进} \\
+    \midrule
+    固定开局（2 种子） & $67.50\pm 17.68\%$ & $65.00\pm 14.14\%$ & $30.00\pm 28.28\%$ & $67.61\pm 17.69\%$ \\
+    随机 No-op（3 种子） & $\mathbf{85.00\pm 13.23\%}$ & $\mathbf{85.00\pm 18.03\%}$ & $\mathbf{53.33\pm 7.64\%}$ & $\mathbf{78.68\pm 2.58\%}$ \\
+    \midrule
+    \multicolumn{5}{c}{\textbf{（b）稀疏奖励与零外在奖励好奇心探索消融（Eval-Noop，各 2 种子）}} \\
+    \midrule
+    \textbf{探索方案（步数）} & \textbf{外在奖励} & \textbf{平均最远 $x$ / px} & \textbf{关卡推进度} & \textbf{逆模型准确率} \\
+    \midrule
+    PPO Sparse（5M） & $5F-1.5D$ & $87.38\pm 56.67$ & $2.76\pm 1.79\%$ & — \\
+    ICM Sparse（5M） & $5F-1.5D$ & $492.32\pm 37.02$ & $15.57\pm 1.17\%$ & $0.43\pm 0.01$ \\
+    ICM Pure（8M） & $0$（纯内在） & $\mathbf{1042.62\pm 15.59}$ & $\mathbf{32.98\pm 0.49\%}$ & $\mathbf{0.55\pm 0.01}$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\subsection{RTX 6000D 并行训练系统优化稳态基准实测}
+\label{subsec:sys_bench}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.93\textwidth]{11_systems_throughput_vram_benchmark.png}
+  \caption{NVIDIA RTX 6000D 上 32 路真实 NES 并行环境对两类视觉骨干的四档累计系统优化稳态基准测试（正反两轮 ABBA 顺序共 128 次完整采集与 PPO 更新迭代实测，展示端到端吞吐率、单轮 PPO 更新耗时与 PyTorch 峰值分配显存）。}
+  \label{fig:sys_bench}
+\end{figure*}
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \caption{RTX 6000D 上 32 路真实 NES 环境四档累计系统优化稳态性能实测（每档每骨干统计 16 轮共 $65{,}536$ 个环境决策步）}
+  \label{tab:sys_bench}
+  \resizebox{\textwidth}{!}{%
+  \setlength{\tabcolsep}{5.2pt}
+  \begin{tabular}{l l r r r r r}
+    \toprule
+    \textbf{视觉骨干} & \textbf{累计启用系统优化档位} & \textbf{端到端总吞吐 / (steps$\cdot$s$^{-1}$)} & \textbf{整次 PPO 更新耗时 / ms} & \textbf{峰值分配显存 / MiB} & \textbf{吞吐加速比} & \textbf{显存降幅} \\
+    \midrule
+    NatureCNN & 原始基线（\texttt{spawn} + 双前向 GAE + 逐帧拷贝） & $664.5 \pm 36.9$ & $952.7 \pm 25.9$ & $272.7$ & $1.000\times$ & $0.00\%$ \\
+    NatureCNN & $+$ 单次前向 GAE 价值移位复用 & $705.8 \pm 25.0$ & $942.8 \pm 24.7$ & $272.7$ & $1.062\times$ & $0.00\%$ \\
+    NatureCNN & $+$ POSIX 共享内存零拷贝与跳帧缓冲复用 & $728.4 \pm 36.7$ & $932.1 \pm 32.1$ & $272.7$ & $1.096\times$ & $0.00\%$ \\
+    NatureCNN & $+$ BF16 自动混合精度（AMP） & $\mathbf{755.5 \pm 54.6}$ & $\mathbf{888.0 \pm 14.7}$ & $\mathbf{218.4}$ & $\mathbf{1.137\times}$ & $\mathbf{19.91\%}$ \\
+    \midrule
+    IMPALA-ResNet & 原始基线（\texttt{spawn} + 双前向 GAE + 逐帧拷贝） & $496.3 \pm 21.0$ & $2170.9 \pm 21.6$ & $1198.5$ & $1.000\times$ & $0.00\%$ \\
+    IMPALA-ResNet & $+$ 单次前向 GAE 价值移位复用 & $559.5 \pm 30.4$ & $2175.5 \pm 23.6$ & $1198.5$ & $1.127\times$ & $0.00\%$ \\
+    IMPALA-ResNet & $+$ POSIX 共享内存零拷贝与跳帧缓冲复用 & $\mathbf{573.2 \pm 22.3}$ & $2164.5 \pm 21.0$ & $1198.5$ & $\mathbf{1.155\times}$ & $0.00\%$ \\
+    IMPALA-ResNet & $+$ BF16 自动混合精度（AMP） & $572.9 \pm 27.9$ & $\mathbf{1694.8 \pm 33.1}$ & $\mathbf{744.2}$ & $1.154\times$ & $\mathbf{37.91\%}$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table*}
+
+为严格评估第~\ref{sec:implementation} 节各项工程优化在真实模拟器负载而非纯合成张量下的端到端收益，我们在 NVIDIA RTX 6000D 上使用 32 路真实 NES 环境（每轮收集 $32\times 128=4096$ 决策步并执行完整 4 轮 $\times 8$ 小批 PPO 反向传播更新），以 CUDA 同步事件定界，按正向与反向对称次序（抵消系统热漂移）独立预热 2 轮、正式计时 8 轮，累计完成 128 次稳态计时迭代（图~\ref{fig:sys_bench} 与表~\ref{tab:sys_bench}）。
+
+实测呈现三项清晰的工程规律：第一，\textbf{单次前向 GAE 带来最大单项端到端提速}，消去后继帧重复卷积后，NatureCNN 与计算更重的 IMPALA 总吞吐分别提升 $6.22\%$ 与 $12.74\%$；在此基础上叠加 POSIX 共享内存零拷贝与跳帧 \texttt{BGRx} 缓冲复用，总吞吐进一步提升至 $1.096\times$ 与 $1.155\times$。第二，\textbf{BF16 混合精度显著压缩残差网络显存与更新耗时}：NatureCNN 总吞吐提升至 $755.5$~steps/s（相对基线 $+13.69\%$），峰值显存下降 $19.91\%$；IMPALA 的整轮 PPO 更新时间从 $2170.9$~ms 大幅缩短至 $1694.8$~ms（下降 $21.93\%$），峰值分配显存从 $1198.5$~MiB 降至 $744.2$~MiB（节省 $454.3$~MiB，降幅达 $\mathbf{37.91\%}$）。第三，分项计时揭示了为何 IMPALA 第四档总吞吐（$572.9$~steps/s）与第三档（$573.2$~steps/s）基本持平：开启 BF16 后，小批量（$N=32$）逐步推理在 \texttt{autocast} 类型转换与非确定性策略轨迹偏移下的采集耗时均值由 $4981.2$~ms 增至 $5455.1$~ms（$+473.8$~ms），恰好抵消了大批量（$512$ 样本）反向传播更新节省的 $469.7$~ms。这表明在 CPU 模拟器交互占主导的在线强化学习循环中，混合精度对深层视觉骨干的首要价值在于大幅降低显存占用以支持更大并发度与数据增强批次。
+
+% ==============================================================================
+% 第 5 节：任务最终控制效果、跨关泛化与自我评估（15%）
+% ==============================================================================
+\section{任务最终控制效果、跨关泛化与自我评估}
+\label{sec:results}
+
+\subsection{World 1-1 主实验综合对比：样本效率、竞速步数与墙钟成本}
+\label{subsec:main_1_1}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.86\textwidth]{01_main_1_1_comparison.png}
+  \caption{World 1-1 四种核心强化学习算法（Double DQN、Rainbow-lite、A2C、PPO，各 3 个独立训练种子）的双横轴学习曲线对比：左列对齐环境交互决策步数（$0\sim 5\text{M}$ steps，反映样本效率），右列对齐真实墙钟训练时间（hours，反映计算周转效率）。}
+  \label{fig:main_1_1}
+\end{figure*}
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \caption{World 1-1 四种主算法在 500 万决策步预算下的三协议离线最终权重（\texttt{final.pt}）综合评测对比（各 3 种子 $\times$ 每协议 20 回合）}
+  \label{tab:main_1_1}
+  \resizebox{\textwidth}{!}{%
+  \setlength{\tabcolsep}{4.6pt}
+  \begin{tabular}{l | r r r r r | r | r r | r}
+    \toprule
+    \multirow{2}{*}{\textbf{算法模型}} & \multicolumn{5}{c|}{\textbf{Eval-Noop（随机开局主基准）}} & \textbf{Eval-Det} & \multicolumn{2}{c|}{\textbf{Eval-Sticky（$p=0.15$ 滞后噪声）}} & \multirow{2}{*}{\textbf{单种子耗时 / h}} \\
+    & \textbf{通关率 / \%} & \textbf{推进度 / \%} & \textbf{原始回报 $R^{\mathrm{raw}}$} & \textbf{成功局步数$\downarrow$} & \textbf{游戏得分} & \textbf{通关率 / \%} & \textbf{通关率 / \%} & \textbf{推进度 / \%} & \\
+    \midrule
+    Double DQN & $30.00\pm 30.00$ & $76.96\pm 5.59$ & $2303.37\pm 190.66$ & $324.25\pm 0.59$ & $666.7\pm 225.4$ & $0.00\pm 0.00$ & $8.33\pm 7.64$ & $60.26\pm 9.23$ & $8.61\pm 0.18$ \\
+    Rainbow-lite & $\mathbf{96.67\pm 5.77}$ & $\mathbf{98.82\pm 2.05}$ & $\mathbf{3030.78\pm 65.02}$ & $\mathbf{265.67\pm 2.64}$ & $\mathbf{1318.3\pm 123.5}$ & $66.67\pm 57.74$ & $45.00\pm 10.00$ & $75.24\pm 9.09$ & $12.07\pm 0.20$ \\
+    A2C & $0.00\pm 0.00$ & $25.69\pm 1.54$ & $735.30\pm 48.53$ & — & $185.0\pm 80.5$ & $3.33\pm 2.89$ & $0.00\pm 0.00$ & $21.58\pm 1.60$ & $1.94\pm 0.05$ \\
+    PPO & $85.00\pm 18.03$ & $95.59\pm 5.08$ & $2919.28\pm 162.43$ & $318.79\pm 17.71$ & $241.7\pm 108.9$ & $\mathbf{85.00\pm 13.23}$ & $\mathbf{53.33\pm 7.64}$ & $\mathbf{78.68\pm 2.58}$ & $\mathbf{1.88\pm 0.01}$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table*}
+
+图~\ref{fig:main_1_1} 与表~\ref{tab:main_1_1} 从环境样本预算与硬件墙钟耗时两个正交维度揭示了离策略价值学习与同策略策略梯度的鲜明权衡关系：
+\begin{enumerate}
+  \item \textbf{样本效率与极限竞速表现（Rainbow-lite 显著占优）}：为客观衡量收敛速度，表~\ref{tab:milestones} 统计了各算法在训练期内首次达到“最近 100 个完成回合至少 50 次碰旗通关”里程碑的决策步数。Rainbow-lite 三个种子高度一致地在 $\mathbf{1.05\text{M}\sim 1.13\text{M}}$ 步率先达成里程碑（较 PPO 快约 $3$ 倍样本效率），最终在 Eval-Noop 下取得 $\mathbf{96.67\%\pm 5.77\%}$ 的最高通关率与 $\mathbf{3030.78}$ 的最高原始回报；同时，其成功局平均仅需 $\mathbf{265.67\pm 2.64}$ 个决策步（较 PPO 的 $318.79$ 步节省 $53.12$ 步，提速 $16.66\%$），呈现出几乎全程按住 B 键冲刺连跳的紧凑竞速路线（仅在通关回合上统计步数，避免早死失败局人为拉低平均步数）。但需注意，在固定开局（Eval-Det）下 Rainbow-lite 有一个种子陷入确定性轨迹死锁，导致通关率均值为 $66.67\%\pm 57.74\%$。
+  \item \textbf{墙钟周转速度与执行噪声鲁棒性（PPO 显著占优）}：尽管同为 500 万环境步，Rainbow-lite 因高频回放池分层抽样与逐步目标/在线双卷积更新，单种子平均耗时 $12.07\pm 0.20$~h；而 32 路大批量同步 PPO 平均每种子仅需 $\mathbf{1.88\pm 0.01}$~h，\textbf{墙钟训练速度达 Rainbow-lite 的 $6.42$ 倍}（在图~\ref{fig:main_1_1} 右列墙钟时间轴上 PPO 反而最早完成收敛）！此外，面对 $p=0.15$ 的 Sticky 执行滞后扰动，随机策略分布赋予了 PPO 更强的在线纠错裕度，以 $\mathbf{53.33\%\pm 7.64\%}$ 的通关率反超确定性选动作的 Rainbow-lite（$45.00\%\pm 10.00\%$）$8.33$ 个百分点。因此，当真实物理采样昂贵时应首选 Rainbow-lite，而当硬件实验周转时间受限且执行器存在随机滞后时，PPO 更具工程性价比。
+\end{enumerate}
+
+\begin{table}[!t]
+  \centering
+  \scriptsize
+  \caption{训练期首次达成“近 100 局至少 50 次碰旗”里程碑的环境步数}
+  \label{tab:milestones}
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{l r r r}
+    \toprule
+    \textbf{算法} & \textbf{种子 42} & \textbf{种子 123} & \textbf{种子 2026} \\
+    \midrule
+    Double DQN & 未达到 & $4{,}032{,}352$ & $4{,}291{,}256$ \\
+    Rainbow-lite & $\mathbf{1{,}063{,}736}$ & $\mathbf{1{,}134{,}240}$ & $\mathbf{1{,}051{,}040}$ \\
+    A2C & 未达到 & 未达到 & 未达到 \\
+    PPO & $3{,}479{,}392$ & $3{,}181{,}632$ & $3{,}044{,}736$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{从 8 个训练关到 4 个未见关的跨关泛化评估}
+\label{subsec:multistage}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.84\textwidth]{07_multistage_generalization_matrix.png}
+  \caption{两类视觉骨干（NatureCNN 与 IMPALA-ResNet）在 2000 万步多关联合 PPO 训练后，于 8 个已见训练关与 4 个零样本未见留出关上的通关率与归一化关卡推进度对比矩阵。}
+  \label{fig:multistage}
+\end{figure*}
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \caption{多关联合 PPO（2000 万步，种子 42）在 8 个已见训练关与 4 个未见留出关上的逐关及分组宏平均表现（单元格格式：通关率 / 推进度，单位 \%）}
+  \label{tab:multistage}
+  \resizebox{\textwidth}{!}{%
+  \setlength{\tabcolsep}{3.7pt}
+  \begin{tabular}{l c c c c c c c c | c | c c c c | c}
+    \toprule
+    \multirow{2}{*}{\textbf{骨干（协议）}} & \multicolumn{8}{c|}{\textbf{8 个已见训练关（Seen Training Stages）}} & \textbf{已见} & \multicolumn{4}{c|}{\textbf{4 个零样本未见关（Zero-Shot）}} & \textbf{未见} \\
+    & \textbf{1-1} & \textbf{1-2} & \textbf{1-3} & \textbf{1-4} & \textbf{2-1} & \textbf{3-1} & \textbf{4-1} & \textbf{5-1} & \textbf{宏平均} & \textbf{2-3} & \textbf{2-4} & \textbf{6-1} & \textbf{8-1} & \textbf{宏平均} \\
+    \midrule
+    Nature（Noop） & $90/95.1$ & $\mathbf{100/100}$ & $0/32.1$ & $\mathbf{90/99.9}$ & $5/52.5$ & $\mathbf{25/85.6}$ & $\mathbf{100/100}$ & $30/83.5$ & $\mathbf{55.00/81.10}$ & $\mathbf{0/29.6}$ & $0/19.2$ & $0/13.5$ & $0/4.5$ & $0.00/16.72$ \\
+    IMPALA（Noop） & $85/93.5$ & $5/88.1$ & $0/32.1$ & $80/92.4$ & $\mathbf{5/68.1}$ & $10/74.1$ & $90/96.2$ & $\mathbf{60/83.7}$ & $41.88/78.52$ & $0/28.4$ & $\mathbf{0/20.4}$ & $\mathbf{0/37.8}$ & $\mathbf{0/8.6}$ & $\mathbf{0.00/23.78}$ \\
+    \midrule
+    Nature（Sticky） & $\mathbf{70/89.8}$ & $\mathbf{45/71.7}$ & $0/30.8$ & $\mathbf{70/87.2}$ & $0/44.3$ & $\mathbf{5/47.1}$ & $65/\mathbf{80.8}$ & $10/\mathbf{58.7}$ & $\mathbf{33.12/63.78}$ & $\mathbf{0/29.1}$ & $0/17.4$ & $0/13.5$ & $0/4.0$ & $0.00/15.99$ \\
+    IMPALA（Sticky） & $55/81.9$ & $5/68.5$ & $\mathbf{0/31.2}$ & $35/55.8$ & $\mathbf{0/44.4}$ & $0/45.7$ & $65/79.3$ & $\mathbf{15}/54.2$ & $21.88/57.62$ & $0/27.6$ & $\mathbf{0/20.5}$ & $\mathbf{0/34.6}$ & $\mathbf{0/9.5}$ & $\mathbf{0.00/23.05}$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table*}
+
+为评估视觉表征对多样地形与零样本迁移的影响，我们将 32 个并行 worker 均匀固定分配至 8 个涵盖陆地、地下、高空浮桥与城堡熔岩地貌的训练关（1-1, 1-2, 1-3, 1-4, 2-1, 3-1, 4-1, 5-1），联合训练 2000 万决策步后，在训练期从未接触过的 4 个留出关（2-3, 2-4, 6-1, 8-1，其中 8-1 赛道长达 $6009$~px）上执行零样本测试（图~\ref{fig:multistage} 与表~\ref{tab:multistage}）。
+
+实验呈现出“\textbf{已见关拟合速度与未见关零样本外推的分化}”：在已见 8 关上，结构紧凑的 NatureCNN 在相同 2000 万步预算下收敛更快，Eval-Noop 宏平均通关率与推进度分别为 $55.00\%$ 与 $81.10\%$（其中 1-2 与 4-1 均达 $100\%$ 通关），高于参数量更大且未加正则的 IMPALA-ResNet（$41.88\% / 78.52\%$，不过 IMPALA 在 5-1 取得两倍于 NatureCNN 的 $60\%$ 通关率，在 2-1 推进高出 $15.6$ 个百分点，而在 1-2 虽推进至 $88.07\%$ 却频繁卡在地下出口管道平台）。相反，在 4 个未见留出关上，保留 $11\times 11$ 空间网格的 IMPALA-ResNet 在 Eval-Noop 与 Eval-Sticky 下均取得 $\mathbf{+7.06}$ \textbf{个百分点}的绝对推进增益（Noop 下由 $16.72\%$ 升至 $\mathbf{23.78\%}$，\textbf{相对提升 $42.22\%$}；Sticky 下由 $15.99\%$ 升至 $\mathbf{23.05\%}$）。逐关拆解同时保持审慎科学口径：两者在未见关的零样本通关率均为 $0.00\%$，且未见增益的主要来源是夜间地面关 6-1（从 $13.54\%$ 跃升至 $37.77\%$，单关贡献了 $+6.06$ 个百分点），其余三关平均差距约 $1.33$ 个百分点。
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.76\textwidth]{08_policy_value_timeline.png}
+  \caption{单局 PPO 通关轨迹的同步可解释性时间轴：上方为关键障碍帧快照，中部为状态价值估计 $V(o_t)$ 随时间步的变化曲线，下方为七类离散动作概率演化与策略熵 $\mathcal{H}(\pi(\cdot\mid o_t))$ 局部峰值。}
+  \label{fig:timeline}
+\end{figure*}
+
+\subsection{策略决策时间轴、Grad-CAM 空间归因与实机演示}
+\label{subsec:interpretability}
+
+图~\ref{fig:timeline} 将 PPO 在一局完整通关过程中的关键帧画面、评论家价值预测 $V(o_t)$、演员动作概率分布与策略熵对齐在同一时间轴上。可以看到，$V(o_t)$ 在跨越中段连续沟壑与管道群时随局部风险剧烈起伏，而在接近终点旗杆时呈单调下降趋势——这并非策略信心衰退，而是因为 $V(o_t)$ 估计的是\textbf{未来剩余可获取的折扣塑形回报}，随着距终点剩余位移 $\Delta x$ 趋近于零，未来累积位移上限自然收敛。在底部动作分布图中，平地路段由“右+B”冲刺主导（低熵区），每当逼近高管道或阶梯前缘，分布主峰迅速切换至“右+A+B”或“右+A”，同时策略熵 $\mathcal{H}$ 出现尖锐局部峰值，为随机采样提供了在落地瞬间松开 A 键复位的概率窗口。
+
+\vspace{3pt}
+\noindent\begin{minipage}{\columnwidth}
+  \centering
+  \includegraphics[width=0.68\columnwidth]{09_gradcam_saliency_showcase.png}
+  \captionof{figure}{NatureCNN 与 IMPALA-ResNet 在 1-1（高管道）、1-3（高空浮桥）与 1-4（城堡熔岩）代表性场景下的中心化 Grad-CAM 末层卷积空间显著性对比。}
+  \label{fig:gradcam}
+\end{minipage}
+\vspace{3pt}
+
+图~\ref{fig:gradcam} 进一步对比了 NatureCNN（$7\times 7$ 粗网格）与 IMPALA-ResNet（$11\times 11$ 细网格）在三类典型地貌下的中心化 Grad-CAM 热力图。在 1-1 管道场景中，NatureCNN 激活弥散于整段地面与管道，而 IMPALA 在马里奥右下方起跳踏点呈现出更紧凑的局部高响应；但在共同失败的 1-3 高空浮桥与 1-4 城堡场景中，两类编码器的部分高响应区仍会漂移至背景云朵或右上角计分 HUD 边缘，说明纯无监督像素端到端训练仍易与非因果背景纹理产生虚假关联，这也直接支持在下一代多关训练中引入随机平移裁剪增强（RAD/DrQ）的必要性。此外，项目构建了四组高帧率实机回放视频（四算法同屏竞速 \texttt{compare\_4algos\_1\_1}、PPO $10\%/30\%/60\%/\text{Final}$ 演进对比 \texttt{progression\_ppo\_1\_1}、零外奖纯 ICM 探索 HUD 可视化 \texttt{pure\_curiosity\_icm\_1\_1} 及多关迁移展示 \texttt{multistage\_world1\_showcase}）与本地 Gradio 交互评测台，支持任意权重、关卡与解码器的一键可视化核验。
+
+\subsection{局限性自我评估与受控扩展实验路线图}
+\label{subsec:self_eval}
+
+\begin{table*}[!t]
+  \centering
+  \scriptsize
+  \caption{已完成工程实现、CUDA 微型训练与断点恢复一致性验收的六项 v2 受控扩展实验配置矩阵}
+  \label{tab:v2_roadmap}
+  \resizebox{\textwidth}{!}{%
+  \setlength{\tabcolsep}{5.2pt}
+  \begin{tabular}{l l l l}
+    \toprule
+    \textbf{扩展配置名称（\texttt{configs/}）} & \textbf{相对历史基线的单一受控改动} & \textbf{针对的实证瓶颈问题} & \textbf{下一轮长训的核心可证伪检验指标} \\
+    \midrule
+    \texttt{ext\_ppo\_prev\_action} & 拼接上一实际动作 $\mathrm{onehot}(a_{t-1}^{\mathrm{exec}})$ & 3.33\% 贪心解码 A 键锁死 & 配对对比 Noop 贪心卡死率、连续按 A 长度及 Sticky 通关率 \\
+    \texttt{ext\_multistage\_impala\_rad\_plr} & 启用 $\pm 4$~px 随机平移 $+$ PLR-lite 难关采样 & 1-3 浮桥停滞与 HUD 背景过拟合 & 追踪 1-3/2-1 通关率、各关采样步数分配与 4 未见关推进度 \\
+    \texttt{ext\_rnd\_pure\_curiosity} & 800 万步零外奖下将 ICM 替换为 RND & 好奇心预算对齐与噪声敏感度 & 同预算对比 \texttt{ICM Pure} 的平均最远 $x$、卡死率与背景干扰 \\
+    \texttt{ablation\_rainbow\_no\_nstep} & 仅将 Rainbow-lite 的 $n=3$ 退回 $n=1$ & Rainbow 子组件信用分配归因 & 对比百万步早期收敛里程碑与 Noop/Sticky Q 值偏差变化 \\
+    \texttt{ablation\_rainbow\_no\_per} & 仅将 SumTree PER 替换为均匀经验回放 & 优先回放增益与墙钟开销权衡 & 对比通关率降幅、估值校准度与每种子训练小时节省比例 \\
+    \texttt{ablation\_rainbow\_no\_dueling} & 仅将 Dueling 双流头退回单流线性 Q 头 & 状态-优势分解独立贡献归因 & 在控制其余两组件不变下测定通关率差异（注明参数量变化） \\
+    \bottomrule
+  \end{tabular}}
+\end{table*}
+
+立足完整实验证据链，本文对当前研究的可靠性边界与客观局限做出如下自我评估：
+\begin{enumerate}
+  \item \textbf{结论最稳健的部分}在于控制了模型参数完全不变的同权重配对诊断（840 回合贪心/采样解码对照与 96 组 A 键反事实干预）以及控制了硬件与迭代次数的 128 轮 ABBA 系统基准测试；它们不依赖跨种子统计外推，直接从物理机制与微架构层面给出了确定性因果解释。
+  \item \textbf{三项明确的任务性能局限}：（a）\emph{高空精细落点瓶颈}：尽管 1-3 处于训练集中，两类骨干在固定均匀分关下的推进度均停滞在约 $32.1\%$（$0\%$ 通关），连续窄浮桥对水平动量制动与松键再跳时序提出了远高于地面关的要求，单纯向右位移奖励反而可能诱导冲出桥缘；（b）\emph{零样本跨关尚未实现闭环通关}：IMPALA 虽将 4 个未见关平均推进度相对提升 $42.22\%$，但零样本通关率仍为 $0\%$，且多关实验目前仅运行单一种子（seed 42）；（c）\emph{纯好奇心缺乏长期生存约束}：零外奖 ICM 虽能主动推进超千像素，但后期 $98.3\%$ 回合终结于触敌或坠沟死亡，预测误差本身并不等价于安全通关目标。
+  \item \textbf{下一步受控验证路线}：针对上述局限，表~\ref{tab:v2_roadmap} 所列 6 项 v2 扩展配置均已在代码库中完整落地，并全部通过 133 项单元测试、CUDA 冒烟流水线及中断续训逐参数一致性检验（为保护既有 26 组实验的 289 个产物 SHA-256 校验完整性，尚未合入正式长训统计）。后续长训将严格固定随机种子配对与评测解码规则，并额外保留独立新关卡作为最终盲测集，从而构建从现象诊断、假说提出到受控闭环验证的完整科学闭环。
+\end{enumerate}
+
+% ==============================================================================
+% 第 6 节：结语
+% ==============================================================================
+\section{\texorpdfstring{结\quad 语}{结语}}
+\label{sec:conclusion}
+
+本文围绕像素输入下的《超级马里奥兄弟》复杂控制任务，从底层数据结构出发完整构建了离策略价值学习与同策略策略梯度两大强化学习谱系。通过 26 组正式训练（130.461 GPU 小时）、840 回合解码审计、96 组反事实按键干预及 128 轮硬件基准测试，系统阐明了 Rainbow-lite 在样本效率（$\sim 1.1\text{M}$ 步收敛、$96.67\%$ 通关）与 PPO 在墙钟训练速度（$6.42\times$）及噪声鲁棒性（Sticky $53.33\%$）上的互补优势，从因果层面揭示了有限帧观测在 NES 跳跃锁存机制下的部分可观测贪心死锁现象，并完成了多关泛化、零外奖好奇心探索与并行系统加速的端到端实证闭环。
+
+% ==============================================================================
+% 参考文献（GB/T 7714 顺序编码制风格，unsrtnat）
+% ==============================================================================
+\begingroup
+\scriptsize
+\setstretch{1.04}
+\setlength{\bibsep}{1.1pt}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\endgroup
+
+\end{document}

@@ -3,7 +3,7 @@
 **Deep reinforcement learning on the NES with PyTorch**<br>
 26 个训练任务 · 130.461 机时 · 8 个训练关和 4 个未见关 · 840 个额外解码诊断回合
 
-[中文课程报告](report/COURSE_REPORT.md) · [Results](outputs/FINAL_METRICS_REPORT.md) · [Code ↔ equations](outputs/CODE_ALGORITHM_MAP.md) · [Decoding audit](outputs/decoding_diagnostics.json) · [Systems benchmark](outputs/optimization_benchmark.json) · [Quick start](#quick-start)
+[中文学术论文 PDF](report/Mario-RL_HW4_Report.pdf) · [LaTeX 源码](report/latex/main.tex) · [中文课程报告](report/COURSE_REPORT.md) · [Results](outputs/FINAL_METRICS_REPORT.md) · [Code ↔ equations](outputs/CODE_ALGORITHM_MAP.md) · [Decoding audit](outputs/decoding_diagnostics.json) · [Systems benchmark](outputs/optimization_benchmark.json) · [Quick start](#quick-start)
 
 同一条 1-1 赛道上，**Rainbow-lite** 在随机开局下以 **96.67%** 通关，成功局平均只用 **265.67 步**。**PPO** 平均每种子只需 **1.88 小时**训练，执行存在 Sticky 噪声时仍有 **53.33%** 通关率。决定结果的还有一个常被忽略的开关。保持三份 PPO 权重不变，随机开局时按概率采样能通关 **51/60**，改为逐步取最大概率只剩 **2/60**。
 

@@ -13,3 +13,13 @@ __pycache__/
 *.egg-info/
 .superpowers/
 backups/
+report/latex/*.aux
+report/latex/*.bbl
+report/latex/*.blg
+report/latex/*.log
+report/latex/*.out
+report/latex/*.toc
+report/latex/*.fls
+report/latex/*.fdb_latexmk
+report/latex/*.synctex.gz
+report/latex/main.pdf
