@@ -2,6 +2,7 @@
 
 import math
 
+import torch
 from torch import nn
 
 RELU_GAIN = math.sqrt(2)
@@ -17,7 +18,12 @@ class VisualEncoder(nn.Module):
     """The cached spatial feature map participates in the current forward graph."""
 
     def forward_features(self, obs):
-        self._activations = self.convolutions(obs.float() / 255.0)
+        dtype = (
+            torch.get_autocast_dtype("cuda")
+            if torch.is_autocast_enabled("cuda")
+            else torch.float32
+        )
+        self._activations = self.convolutions(obs.to(dtype) / 255.0)
         return self.projection(self._activations)
 
     def get_last_conv_activations(self):

@@ -5,11 +5,12 @@ import numpy as np
 import torch
 
 
-def grad_cam(model, obs, action=None):
+def grad_cam(model, obs, action=None, prev_action=-1):
     """L^a = ReLU(sum_k mean_ij(d score_a / d A^k_ij) * A^k)."""
     with torch.enable_grad():
         inputs = torch.as_tensor(obs, device=next(model.parameters()).device)
-        result = model(inputs.unsqueeze(0))
+        args = ([prev_action],) if getattr(model, "action_conditioning", False) else ()
+        result = model(inputs.unsqueeze(0), *args)
         logits = result[0] if isinstance(result, tuple) else result
         target = int(logits.argmax(-1).item()) if action is None else action
         activation = model.encoder.get_last_conv_activations()
@@ -46,7 +47,7 @@ def showcase(rows, path):
         len(rows), 3, figsize=(8.2, 2.6 * len(rows)), squeeze=False
     )
     for axis, (label, model, decision) in zip(axes, rows):
-        heat = grad_cam(model, decision.obs, decision.action)
+        heat = grad_cam(model, decision.obs, decision.action, decision.prev_action)
         rgb, overlay = render_cam(decision.frame, heat)
         for ax, data, title in zip(
             axis, [decision.frame, rgb, overlay], ["NES RGB", "Grad-CAM", "Overlay"]

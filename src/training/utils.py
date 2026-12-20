@@ -10,6 +10,13 @@ import torch
 import yaml
 
 PROJECT = Path(__file__).resolve().parents[2]
+# Phase 2–5 checkpoints predate these opt-in settings.
+LEGACY_DEFAULTS = {
+    "amp_bf16": False,
+    "compile_model": False,
+    "action_conditioning": False,
+    "random_shift_pad": 0,
+}
 
 
 def load_config(name):
@@ -89,11 +96,11 @@ def train(config, root=PROJECT, resume=False, stop_at=None):
         if resume
         else None
     )
-    if (
-        latest
-        and (latest["config"] | {"checkpoint_interval": c["checkpoint_interval"]}) != c
-    ):
-        raise ValueError("Resuming requires the original run configuration.")
+    if latest:
+        saved = LEGACY_DEFAULTS | latest["config"]
+        saved["checkpoint_interval"] = c["checkpoint_interval"]
+        if saved != LEGACY_DEFAULTS | c:
+            raise ValueError("Resuming requires the original run configuration.")
     target = min(stop_at or c["total_steps"], c["total_steps"])
     if target % c["num_envs"]:
         raise ValueError("Step budget must be divisible by num_envs.")
@@ -118,7 +125,7 @@ def train(config, root=PROJECT, resume=False, stop_at=None):
         c["num_envs"],
         c["stages"],
         seed=seed,
-        subprocess=c["backend"] == "spawn",
+        backend=c["backend"],
         **opts,
     )
     logger = None
@@ -186,8 +193,8 @@ def _run(c, vec, trainer, obs, step, target, best, path, logger):
             "model": trainer.model.state_dict(),
             "global_step": step,
         }
-        if getattr(trainer, "icm", None) is not None:
-            weights["icm"] = trainer.icm.state_dict()
+        if getattr(trainer, "curiosity", None) is not None:
+            weights[trainer.curiosity_type] = trainer.curiosity.state_dict()
         if crossed(before, step, c["eval_interval"]):
             rng = capture_rng()
             try:
@@ -218,8 +225,8 @@ def _run(c, vec, trainer, obs, step, target, best, path, logger):
     result = {"model": trainer.model.state_dict(), "global_step": step}
     if hasattr(trainer, "target"):
         result["target"] = trainer.target.state_dict()
-    if getattr(trainer, "icm", None) is not None:
-        result["icm"] = trainer.icm.state_dict()
+    if getattr(trainer, "curiosity", None) is not None:
+        result[trainer.curiosity_type] = trainer.curiosity.state_dict()
     return result
 
 

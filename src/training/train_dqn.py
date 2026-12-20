@@ -12,6 +12,7 @@ from src.buffers.replay_buffer import (
     ReplayBuffer,
 )
 from src.models.q_network import DuelingQNetwork, QNetwork
+from src.training.acceleration import autocast, configure_acceleration
 from src.training.utils import cli, crossed, log_episodes, transition_obs
 
 
@@ -23,6 +24,7 @@ class DQNTrainer:
             device
         )
         self.target = deepcopy(self.model).eval().requires_grad_(False)
+        self.amp = configure_acceleration(c, device, self.model, self.target)
         self.optimizer = torch.optim.Adam(
             self.model.parameters(), lr=c["lr"], eps=c["adam_eps"]
         )
@@ -43,7 +45,7 @@ class DQNTrainer:
         random_mask = np.random.random(len(obs)) < epsilon
         actions = np.random.randint(c["num_actions"], size=len(obs))
         if not random_mask.all():
-            with torch.no_grad():
+            with torch.no_grad(), autocast(self.amp):
                 x = torch.as_tensor(obs[~random_mask], device=self.device)
                 actions[~random_mask] = self.model(x).argmax(1).cpu().numpy()
         next_obs, rewards, terms, truncs, infos = vec.step(actions)
@@ -67,6 +69,7 @@ class DQNTrainer:
                     batch,
                     double_q=c["double_q"],
                     max_grad_norm=c["max_grad_norm"],
+                    amp_bf16=self.amp,
                 )
                 if c["prioritized"]:
                     self.replay.update_priorities(batch["indices"], td)

@@ -43,7 +43,13 @@ def build_demo(root=Path(".")):
                     rgb = decision.frame
                     if with_cam:
                         _, rgb = render_cam(
-                            rgb, grad_cam(model, decision.obs, decision.action)
+                            rgb,
+                            grad_cam(
+                                model,
+                                decision.obs,
+                                decision.action,
+                                decision.prev_action,
+                            ),
                         )
                     writer.append_data(panel.render(decision, rgb) if with_hud else rgb)
 

@@ -130,3 +130,27 @@ def test_best_checkpoint_prefers_flags_then_progress(tmp_path, monkeypatch):
     path = tmp_path / "checkpoints" / "main_a2c_42"
     assert torch.load(path / "best_eval.pt", weights_only=False)["global_step"] == 6
     assert torch.load(path / "latest.pt", weights_only=False)["best"] == (0.5, 65.0)
+
+
+def test_legacy_checkpoint_accepts_only_backward_compatible_defaults(tmp_path):
+    cfg = load_config("ppo_1_1") | {
+        "total_steps": 8,
+        "num_envs": 1,
+        "rollout_steps": 4,
+        "num_epochs": 1,
+        "num_minibatches": 1,
+        "device": "cpu",
+        "backend": "dummy",
+    }
+    defaults = {
+        "action_conditioning": False,
+        "amp_bf16": False,
+        "compile_model": False,
+        "random_shift_pad": 0,
+    }
+    old = {k: v for k, v in cfg.items() if k not in defaults}
+    train(old, tmp_path, stop_at=4)
+    with pytest.raises(ValueError, match="original"):
+        train(cfg | defaults | {"action_conditioning": True}, tmp_path, resume=True)
+    result = train(cfg | defaults, tmp_path, resume=True)
+    assert result["global_step"] == 8

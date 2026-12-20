@@ -19,6 +19,7 @@ from src.envs.vec_env import DummyVecEnv, SubprocVecEnv
 from src.models.actor_critic import ActorCriticNet
 from src.models.icm import ICMModule
 from src.models.q_network import DuelingQNetwork, QNetwork
+from src.models.rnd import RNDModule
 
 PROTOCOLS = {"deterministic": (0, 0.0), "noop": (30, 0.0), "sticky": (30, 0.15)}
 Q_ALGOS = {"dqn", "ddqn", "rainbow"}
@@ -38,14 +39,21 @@ def _policy_from_state(state, device):
     if config["algo"] in Q_ALGOS:
         dueling = config.get("dueling", config["algo"] == "rainbow")
         cls = DuelingQNetwork if dueling else QNetwork
-    model = cls(backbone=config["backbone"], num_actions=num_actions)
+    kwargs = {}
+    if cls is ActorCriticNet:
+        kwargs["action_conditioning"] = config.get("action_conditioning", False)
+    model = cls(backbone=config["backbone"], num_actions=num_actions, **kwargs)
     model.load_state_dict(state["model"])
-    icm = None
-    if state.get("icm") is not None:
-        icm = ICMModule(num_actions=num_actions)
-        icm.load_state_dict(state["icm"])
-        icm.to(device).eval()
-    return model.to(device).eval(), config, icm
+    curiosity = None
+    if state.get("rnd") is not None:
+        curiosity = RNDModule()
+        curiosity.load_state_dict(state["rnd"])
+    elif state.get("icm") is not None:
+        curiosity = ICMModule(num_actions=num_actions)
+        curiosity.load_state_dict(state["icm"])
+    if curiosity is not None:
+        curiosity.to(device).eval()
+    return model.to(device).eval(), config, curiosity
 
 
 def discounted_returns(rewards, gamma):
@@ -69,6 +77,7 @@ class Decision:
     x_pos: int
     stage_max_x: int
     intrinsic: float | None
+    prev_action: int = -1
 
 
 @dataclass
@@ -150,9 +159,14 @@ def episode(
     try:
         obs, info = env.reset(seed=seed)
         trace = EpisodeTrace(int(info.get("x_pos", 0)))
+        previous = -1
         while True:
             tensor = torch.as_tensor(obs, device=device).unsqueeze(0)
-            out = model(tensor)
+            out = (
+                model(tensor, [previous])
+                if config.get("action_conditioning")
+                else model(tensor)
+            )
             if q_policy:
                 logits = out
                 value = float(out.max())
@@ -186,8 +200,10 @@ def episode(
                         int(info.get("x_pos", 0)),
                         int(info["stage_max_x"]),
                         intrinsic,
+                        previous,
                     )
                 )
+            previous = next_info["executed_action"]
             obs, info = next_obs, next_info
             if metrics is not None:
                 break
@@ -232,7 +248,16 @@ def evaluation_pool(episodes, num_envs=None):
 
 @torch.no_grad()
 def _batched_trials(
-    model, config, stage, protocol, episodes, seed, max_steps, pool, greedy=None
+    model,
+    config,
+    stage,
+    protocol,
+    episodes,
+    seed,
+    max_steps,
+    pool,
+    greedy=None,
+    on_step=None,
 ):
     max_noop, sticky_prob = PROTOCOLS[protocol]
     options = {
@@ -246,6 +271,7 @@ def _batched_trials(
     gamma = config.get("gamma", 0.99)
     use_greedy = _use_greedy(config, greedy)
     observations, traces, trial_ids, generators = {}, {}, {}, {}
+    previous = {}
     completed = [None] * episodes
     next_trial = 0
     while True:
@@ -261,12 +287,17 @@ def _batched_trials(
         if seeds:
             for slot, (obs, info) in pool.reset_selected(seeds, options).items():
                 observations[slot] = obs
+                previous[slot] = -1
                 traces[slot] = EpisodeTrace(int(info.get("x_pos", 0)))
         if not observations:
             break
         slots = list(observations)
         batch = np.stack([observations[i] for i in slots])
-        out = model(torch.as_tensor(batch, device=device))
+        inputs = torch.as_tensor(batch, device=device)
+        if config.get("action_conditioning"):
+            out = model(inputs, [previous[i] for i in slots])
+        else:
+            out = model(inputs)
         if config["algo"] in Q_ALGOS:
             logits, values = out, out.max(dim=-1).values
         else:
@@ -280,12 +311,19 @@ def _batched_trials(
                 for row, slot in enumerate(slots)
             }
         transitions = pool.step_selected(actions)
-        for slot, value in zip(slots, values.tolist(), strict=True):
+        if on_step is not None:
+            probabilities = logits.float().cpu().softmax(-1).numpy()
+        for row, (slot, value) in enumerate(zip(slots, values.tolist(), strict=True)):
             obs, reward, term, trunc, info = transitions[slot]
+            if on_step is not None:
+                on_step(
+                    trial_ids[slot], batch[row], actions[slot], probabilities[row], info
+                )
             trace = traces[slot]
             metrics = trace.record(reward, value, term, trunc, info, max_steps)
             if metrics is None:
                 observations[slot] = obs
+                previous[slot] = info["executed_action"]
             else:
                 trial = trial_ids[slot]
                 metrics["trial_seed"] = seed + trial
@@ -310,6 +348,7 @@ def evaluate(
     num_envs=None,
     pool=None,
     greedy=None,
+    on_step=None,
 ):
     """Batched policy evaluation in the caller; seeded NES trials stay in CPU workers."""
     if episodes < 1 or (max_steps is not None and max_steps < 1):
@@ -332,6 +371,7 @@ def evaluate(
                 max_steps,
                 envs,
                 greedy=use_greedy,
+                on_step=on_step,
             )
     finally:
         model.train(was_training)

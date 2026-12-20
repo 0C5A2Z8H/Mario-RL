@@ -18,8 +18,9 @@ def compute_gae(
 
 
 class RolloutBuffer:
-    def __init__(self):
+    def __init__(self, reuse_values=False):
         self.steps = []
+        self.reuse_values = reuse_values
 
     def add(
         self,
@@ -32,6 +33,8 @@ class RolloutBuffer:
         terminated,
         truncated,
         next_obs=None,
+        prev_actions=None,
+        curiosity_obs=None,
     ):
         step = {
             "obs": obs,
@@ -45,6 +48,10 @@ class RolloutBuffer:
         }
         if next_obs is not None:
             step["next_obs"] = next_obs
+        if prev_actions is not None:
+            step["prev_actions"] = prev_actions
+        if curiosity_obs is not None:
+            step["curiosity_obs"] = curiosity_obs
         self.steps.append(
             {
                 k: torch.as_tensor(v).detach().to(device="cpu", copy=True)
@@ -54,10 +61,17 @@ class RolloutBuffer:
 
     def finish(self, gamma=0.99, gae_lambda=0.95):
         data = {k: torch.stack([step[k] for step in self.steps]) for k in self.steps[0]}
+        next_values = data.pop("next_values").float()
+        if self.reuse_values:
+            # Keep the explicit final bootstrap and V(terminal_obs) on timeouts.
+            # The termination mask in compute_gae discards any terminal V.
+            next_values[:-1] = torch.where(
+                data["truncated"][:-1], next_values[:-1], data["values"][1:]
+            )
         data["advantages"], data["returns"] = compute_gae(
             data["rewards"].float(),
             data["values"].float(),
-            data.pop("next_values").float(),
+            next_values,
             data.pop("terminated").bool(),
             data.pop("truncated").bool(),
             gamma,

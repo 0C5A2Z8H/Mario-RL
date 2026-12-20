@@ -2,6 +2,8 @@
 
 import torch
 
+from src.training.acceleration import autocast
+
 
 def explained_variance(predictions, returns):
     # A constant target has no variance to explain; use a finite logging convention.
@@ -24,11 +26,14 @@ def a2c_update(
     vf_coef=0.5,
     ent_coef=0.01,
     max_grad_norm=0.5,
+    amp_bf16=False,
 ):
     device = next(model.parameters()).device
-    _, log_prob, entropy, value, _ = model.get_action_and_value(
-        batch["obs"].to(device), batch["actions"].to(device).long()
-    )
+    obs, actions = batch["obs"].to(device), batch["actions"].to(device).long()
+    with autocast(amp_bf16):
+        _, log_prob, entropy, value, _ = model.get_action_and_value(
+            obs, actions, prev_actions=batch.get("prev_actions")
+        )
     adv = batch["advantages"].to(device)
     if norm_adv:
         adv = normalize(adv)
@@ -46,9 +51,9 @@ def a2c_update(
     optimizer.step()
     # A2C has a single update. Measure drift after that update using stored behavior log pi.
     # The clip fraction counts ratios outside PPO's reference interval for comparison.
-    with torch.no_grad():
+    with torch.no_grad(), autocast(amp_bf16):
         updated = model.get_action_and_value(
-            batch["obs"].to(device), batch["actions"].to(device).long()
+            obs, actions, prev_actions=batch.get("prev_actions")
         )[1]
         log_ratio = updated - batch["log_probs"].to(device)
         change = log_ratio.expm1()
