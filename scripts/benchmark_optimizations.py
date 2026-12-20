@@ -196,6 +196,9 @@ def run(root, *, warmup=2, rollouts=8, repeats=2, compile_model=False, progress=
         "torch": str(torch.__version__),
         "cuda": torch.version.cuda,
         "cudnn": torch.backends.cudnn.version(),
+        "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
+        "float32_matmul_precision": torch.get_float32_matmul_precision(),
+        "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
         "nes_py": version("nes-py"),
         "start_utc": datetime.now(UTC).isoformat(),
         **{
