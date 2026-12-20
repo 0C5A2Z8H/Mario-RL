@@ -79,7 +79,9 @@ class PolicyTrainer:
             history = executed[slots] if executed is not None else None
             with autocast(self.amp):
                 inputs = self.augment(torch.as_tensor(terminal, device=self.device))
-                next_values[slots] = self.model.get_value(inputs, history).cpu()
+                next_values[slots] = self.model.get_value(
+                    inputs, history, reference_batch=len(infos)
+                ).cpu()
         return next_values
 
     @torch.no_grad()

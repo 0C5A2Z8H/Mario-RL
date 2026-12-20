@@ -6,11 +6,11 @@
 | Packed NES frame pooling | pool = max(frameₖ₋₁, frameₖ) over the last two actual frames | `SkipFrameWrapper._keep` | [src/envs/wrappers.py:113–126](../src/envs/wrappers.py#L113-L126) |
 | Frame-skip raw reward | Σ clip(Δx − Δclock − 15 death, −15, 15) | `SkipFrameWrapper.step` | [src/envs/wrappers.py:128–153](../src/envs/wrappers.py#L128-L153) |
 | Extrinsic reward modes | shaped = clip((Δx − 0.1 Δclock + 50 flag − 15 death + 0.02 Δscore)/10, −5, 10), sparse = 5 flag − 1.5 death, pure = 0 | `MarioRewardWrapper.step` | [src/envs/wrappers.py:171–215](../src/envs/wrappers.py#L171-L215) |
-| NatureCNN | 4 × 84² → 64 × 7² → 512 | `NatureCNN.__init__` | [src/models/cnn.py:37–49](../src/models/cnn.py#L37-L49) |
-| IMPALA-ResNet | 4 × 84² → 32 × 11² → 512, residual block x + F(x) | `ImpalaResNet.__init__` | [src/models/cnn.py:67–84](../src/models/cnn.py#L67-L84) |
-| PrevAction conditioning | h = concat(encoder(oₜ), one_hot(aᵉₜ₋₁)), reset → 0 | `ActorCriticNet.features` | [src/models/actor_critic.py:18–29](../src/models/actor_critic.py#L18-L29) |
-| Shared Actor-Critic | logits = Wπ h + bπ, V = Wᵥ h + bᵥ | `ActorCriticNet.forward` | [src/models/actor_critic.py:31–33](../src/models/actor_critic.py#L31-L33) |
-| Categorical policy | π = softmax(logits), a ∼ π(·∣s) | `ActorCriticNet.get_action_and_value` | [src/models/actor_critic.py:38–45](../src/models/actor_critic.py#L38-L45) |
+| NatureCNN | 4 × 84² → 64 × 7² → 512 | `NatureCNN.__init__` | [src/models/cnn.py:61–73](../src/models/cnn.py#L61-L73) |
+| IMPALA-ResNet | 4 × 84² → 32 × 11² → 512, residual block x + F(x) | `ImpalaResNet.__init__` | [src/models/cnn.py:91–108](../src/models/cnn.py#L91-L108) |
+| PrevAction conditioning | h = concat(encoder(oₜ), one_hot(aᵉₜ₋₁)), reset → 0 | `ActorCriticNet.features` | [src/models/actor_critic.py:18–33](../src/models/actor_critic.py#L18-L33) |
+| Shared Actor-Critic | logits = Wπ h + bπ, V = Wᵥ h + bᵥ | `ActorCriticNet.forward` | [src/models/actor_critic.py:35–37](../src/models/actor_critic.py#L35-L37) |
+| Categorical policy | π = softmax(logits), a ∼ π(·∣s) | `ActorCriticNet.get_action_and_value` | [src/models/actor_critic.py:53–60](../src/models/actor_critic.py#L53-L60) |
 | Bellman / Double target | y = R + γⁿ Q_target(s′, argmax Q_online(s′, ·)) | `td_targets` | [src/agents/dqn.py:9–16](../src/agents/dqn.py#L9-L16) |
 | DQN interaction and replay | ε-greedy action, n-step insertion, TD priority update and periodic target sync | `DQNTrainer.advance` | [src/training/train_dqn.py:40–79](../src/training/train_dqn.py#L40-L79) |
 | Replay frame ownership | Share a frame only after byte equality, retain per-frame reference counts | `ReplayBuffer._intern` | [src/buffers/replay_buffer.py:153–172](../src/buffers/replay_buffer.py#L153-L172) |
@@ -18,8 +18,10 @@
 | N-step boundaries | R = Σ γᵏ rₜ₊ₖ, bootstrap = γⁿ (1 − terminated) | `NStepAccumulator.add` | [src/buffers/replay_buffer.py:28–48](../src/buffers/replay_buffer.py#L28-L48) |
 | SumTree priority search | P(i) = pᵢ / Σ pⱼ | `SumTree.find_many` | [src/buffers/replay_buffer.py:86–101](../src/buffers/replay_buffer.py#L86-L101) |
 | PER importance weights | wᵢ ∝ (N P(i))⁻ᵝ | `PrioritizedReplayBuffer.sample` | [src/buffers/replay_buffer.py:299–309](../src/buffers/replay_buffer.py#L299-L309) |
-| Single-Pass GAE collection | T policy batches + 1 final bootstrap + timeout rows only | `PolicyTrainer.collect` | [src/training/train_onpolicy.py:86–141](../src/training/train_onpolicy.py#L86-L141) |
-| Timeout values | V(terminal_obs, aᵉₜ) for truncated and not terminated | `PolicyTrainer._bootstrap` | [src/training/train_onpolicy.py:70–83](../src/training/train_onpolicy.py#L70-L83) |
+| Single-Pass GAE collection | T policy batches + 1 final bootstrap + timeout rows only | `PolicyTrainer.collect` | [src/training/train_onpolicy.py:88–143](../src/training/train_onpolicy.py#L88-L143) |
+| Timeout values | V(terminal_obs, aᵉₜ) for truncated and not terminated | `PolicyTrainer._bootstrap` | [src/training/train_onpolicy.py:70–85](../src/training/train_onpolicy.py#L70-L85) |
+| CUDA sparse timeout features | convolve timeout frames, pad spatial features to the rollout width before projection | `VisualEncoder._timeout_features` | [src/models/cnn.py:20–39](../src/models/cnn.py#L20-L39) |
+| Timeout value readout | V = critic(h)[:k] for k timeout slots, with the original dense reduction width | `ActorCriticNet.get_value` | [src/models/actor_critic.py:39–51](../src/models/actor_critic.py#L39-L51) |
 | Single-Pass GAE value reuse | V′ₜ ← Vₜ₊₁ inside each episode, keep explicit timeout and tail values | `RolloutBuffer.finish` | [src/buffers/rollout_buffer.py:62–81](../src/buffers/rollout_buffer.py#L62-L81) |
 | GAE | Aₜ = δₜ + γλ (1 − episode_end) Aₜ₊₁ | `compute_gae` | [src/buffers/rollout_buffer.py:6–17](../src/buffers/rollout_buffer.py#L6-L17) |
 | A2C loss | L = −E[log π(a∣s) A] + cᵥ Lᵥ − cₕ H | `a2c_update` | [src/agents/a2c.py:20–68](../src/agents/a2c.py#L20-L68) |

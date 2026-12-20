@@ -44,17 +44,30 @@ class MixedBoundaries:
         )
 
 
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("conditioned", [False, True])
 @pytest.mark.parametrize("backbone", ["nature", "impala"])
-def test_single_pass_gae_matches_double_forward_on_mixed_boundaries(backbone):
+def test_single_pass_gae_matches_double_forward_on_mixed_boundaries(
+    backbone, conditioned, device
+):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
     torch.manual_seed(123)
-    config = load_config("ppo_1_1") | {"num_envs": 3, "backbone": backbone}
-    trainer = PolicyTrainer(config, "cpu")
+    config = load_config("ppo_1_1") | {
+        "num_envs": 3,
+        "backbone": backbone,
+        "action_conditioning": conditioned,
+    }
+    trainer = PolicyTrainer(config, device)
     start = frames(MixedBoundaries.starts)
     with torch.no_grad():
         explicit = torch.stack(
             [
-                trainer.model.get_value(torch.from_numpy(frames(successor)))
-                for _, successor, _, _ in MixedBoundaries.steps
+                trainer.model.get_value(
+                    torch.as_tensor(frames(successor), device=device),
+                    [(t + 1 + i) % 7 for i in range(3)] if conditioned else None,
+                ).cpu()
+                for t, (_, successor, _, _) in enumerate(MixedBoundaries.steps)
             ]
         )
     calls = []
@@ -80,10 +93,43 @@ def test_single_pass_gae_matches_double_forward_on_mixed_boundaries(backbone):
     # Four action batches, one intermediate truncation only, one final bootstrap.
     assert calls == [3, 3, 1, 3, 3, 3]
     trainer.c["single_pass_gae"] = False
+    if conditioned:
+        trainer.prev_actions.fill(-1)
     old, *_ = trainer.collect(MixedBoundaries(), start, 0, 4, None)
     reference = old.finish()
     for key in ("advantages", "returns"):
         torch.testing.assert_close(batch[key], reference[key], atol=1e-6, rtol=0)
+
+
+@pytest.mark.parametrize("backbone", ["nature", "impala"])
+def test_cuda_sparse_bootstrap_matches_32_slots_at_large_value_scale(backbone):
+    if not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    torch.manual_seed(123)
+    config = load_config("ppo_1_1") | {
+        "backbone": backbone,
+        "action_conditioning": True,
+    }
+    trainer = PolicyTrainer(config, "cuda")
+    rng = np.random.default_rng(26)
+    frames = rng.integers(0, 256, (32, 4, 84, 84), dtype=np.uint8)
+    executed = np.arange(32) % 7
+    infos = [{"terminal_observation": frame} for frame in frames]
+    with torch.no_grad():
+        # Large learned values make precision changes easier to detect.
+        trainer.model.critic.weight.mul_(128)
+        full = trainer.model.get_value(torch.as_tensor(frames, device="cuda"), executed)
+        for size in (1, 2, 5, 16, 25, 31):
+            slots = rng.choice(32, size, replace=False)
+            truncated = np.zeros(32, dtype=bool)
+            truncated[slots] = True
+            actual = trainer._bootstrap(
+                None, executed, np.zeros(32, dtype=bool), truncated, infos
+            )
+            torch.testing.assert_close(
+                actual[slots], full.cpu()[slots], rtol=0, atol=1e-6
+            )
+            assert not actual[~truncated].count_nonzero()
 
 
 def test_conditioned_rollout_uses_executed_actions_resets_and_restores():

@@ -17,20 +17,44 @@ def orthogonal(layer, gain=RELU_GAIN):
 class VisualEncoder(nn.Module):
     """The cached spatial feature map participates in the current forward graph."""
 
-    def forward_features(self, obs):
+    def _timeout_features(self, pixels, dense_rows):
+        """Keep rare CUDA timeouts sparse without changing dense reduction shapes.
+
+        On the RTX 6000D, cuDNN switches TF32 kernels for a singleton and
+        some wider batches. Split sparse work into groups of at most 16.
+        A singleton uses the same image twice, never a different worker's
+        observation. Only the small post-convolution maps need full width.
+        """
+        n = len(pixels)
+        if n == 1:
+            pixels = pixels.expand(2, -1, -1, -1).contiguous()
+        if n > 16:
+            parts = pixels.chunk((n + 15) // 16)
+            maps = torch.cat([self.convolutions(part) for part in parts])
+        else:
+            maps = self.convolutions(pixels)
+        self._activations = maps[:n]
+        padded = maps.new_zeros((dense_rows, *maps.shape[1:]))
+        padded[:n] = self._activations
+        return self.projection(padded)
+
+    def forward_features(self, obs, *, dense_rows=None):
         dtype = (
             torch.get_autocast_dtype("cuda")
             if torch.is_autocast_enabled("cuda")
             else torch.float32
         )
-        self._activations = self.convolutions(obs.to(dtype) / 255.0)
+        pixels = obs.to(dtype) / 255.0
+        if dense_rows is not None:
+            return self._timeout_features(pixels, dense_rows)
+        self._activations = self.convolutions(pixels)
         return self.projection(self._activations)
 
     def get_last_conv_activations(self):
         return self._activations
 
-    def forward(self, obs):
-        return self.forward_features(obs)
+    def forward(self, obs, *, dense_rows=None):
+        return self.forward_features(obs, dense_rows=dense_rows)
 
 
 class NatureCNN(VisualEncoder):

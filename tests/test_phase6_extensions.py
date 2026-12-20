@@ -271,6 +271,8 @@ def test_formula_map_resolves_phase6_symbols_without_rewriting_metrics(tmp_path)
     assert metrics.read_text() == "frozen"
     expected = {
         "ActorCriticNet.features",
+        "ActorCriticNet.get_value",
+        "VisualEncoder._timeout_features",
         "PolicyTrainer.collect",
         "RolloutBuffer.finish",
         "SharedMemoryVecEnv._receive",

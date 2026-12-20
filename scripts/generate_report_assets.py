@@ -116,6 +116,18 @@ FORMULAS = [
         "V(terminal_obs, aᵉₜ) for truncated and not terminated",
     ),
     (
+        "CUDA sparse timeout features",
+        "models/cnn",
+        "VisualEncoder._timeout_features",
+        "convolve timeout frames, pad spatial features to the rollout width before projection",
+    ),
+    (
+        "Timeout value readout",
+        "models/actor_critic",
+        "ActorCriticNet.get_value",
+        "V = critic(h)[:k] for k timeout slots, with the original dense reduction width",
+    ),
+    (
         "Single-Pass GAE value reuse",
         "buffers/rollout_buffer",
         "RolloutBuffer.finish",
